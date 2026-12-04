@@ -56,12 +56,14 @@
   const langTxt = d => d.lang && d.grow && d.grow.includes(CG.INV_LANG.id) ? `［${d.lang.name || '外語'}${d.lang.skills && d.lang.skills.length ? ' ' + d.lang.skills.join('') : ''}］` : '';
   // 價值卡：依滿足度由低到高（最值得在 1-1 聊的排前面）
   // 職能卡的各組：網站的 1-1 帶法用 use/grow；現場翻牌整理的舊紀錄可能有 str/weak
+  // 價值卡分三層的舊紀錄（現場翻牌：在意／看情境／沒那麼在意）
+  const VAL_TIERS = [['sel', '相對在意'], ['mid', '也在意，特定情境可以放下'], ['low', '相對沒那麼在意']];
   const INV_PARTS = [['use', '擅長、也想多用'], ['str', '強項'], ['weak', '弱項'], ['grow', '想提升']];
   CG.valuesBySat = d => d.sat ? d.sel.slice().sort((a, b) => (d.sat[a] || 0) - (d.sat[b] || 0)) : d.sel.slice();
 
   CG.summary = (tool, d) => {
     if (!d) return '';
-    if (tool === 'values') return d.sat ? '最在乎的價值（目前工作滿足度 1–10）：' + CG.valuesBySat(d).map(id => `${vname(id)} ${d.sat[id] || '-'}`).join('、') : '最重要的價值：' + d.sel.map(vname).join('、');
+    if (tool === 'values') return d.sat ? '最在乎的價值（目前工作滿足度 1–10）：' + CG.valuesBySat(d).map(id => `${vname(id)} ${d.sat[id] || '-'}`).join('、') : d.mid || d.low ? VAL_TIERS.filter(([k]) => d[k] && d[k].length).map(([k, l]) => `${l}：` + d[k].map(vname).join('、')).join('｜') : '最重要的價值：' + d.sel.map(vname).join('、');
     if (tool === 'inventory') return INV_PARTS.filter(([k]) => d[k] && d[k].length).map(([k, l]) => `${l}：` + d[k].map(iname).join('、') + (k === 'grow' ? langTxt(d) : '')).join('｜') + (d.where ? `｜想練習的地方：${d.where}` : '');
     if (tool === 'balance') return CG.BALANCE.map((n, i) => `${n} ${d.now[i]}${Array.isArray(d.ideal) ? '→' + d.ideal[i] : ''}`).join('，') + (d.focus && d.focus.length ? '｜想先調整：' + d.focus.map(i => CG.BALANCE[i]).join('、') : '');
     return '';
@@ -70,7 +72,9 @@
   /* 給 1-1 教練紀錄用的 Markdown（放進「1-1 教練／牌卡紀錄」資料夾） */
   CG.toMarkdown = (who, r) => {
     const d = r.d, T = CG.TOOLS[r.t], L = [`# ${T.name}｜${who}｜${CG.fmtDate(r.at)}`, ''];
-    if (r.t === 'values' && !d.sat) {
+    if (r.t === 'values' && !d.sat && (d.mid || d.low)) {
+      VAL_TIERS.filter(([k]) => d[k] && d[k].length).forEach(([k, l]) => L.push(`**${l}**`, ...d[k].map(id => `- ${vname(id)}`), ''));
+    } else if (r.t === 'values' && !d.sat) {
       L.push('**最重要的價值**', ...d.sel.map(id => `- ${vname(id)}`));
     } else if (r.t === 'values') {
       L.push('| 價值 | 目前工作滿足度（1–10） |', '|---|---|');
@@ -117,7 +121,10 @@
   CG.renderResult = r => {
     const e = CG.esc, t = CG.TOOLS[r.t], d = r.d;
     let body = '';
-    if (r.t === 'values' && !d.sat) {
+    if (r.t === 'values' && !d.sat && (d.mid || d.low)) {
+      const tierCls = { sel: 't3', mid: 't2', low: 't1' };
+      body = VAL_TIERS.filter(([k]) => d[k] && d[k].length).map(([k, l]) => `<section class="tier ${tierCls[k]}"><div class="tier-hd"><b>${l}</b><i></i></div><div class="tier-bd"><div class="row wrap">${d[k].map(id => { const v = CG.VALUES[id]; return `<span class="chip ${k === 'low' ? 'white' : 'bg-' + v.bg}">${e(v.name)}</span>`; }).join('')}</div></div></section>`).join('');
+    } else if (r.t === 'values' && !d.sat) {
       body = `<p class="sec">最重要的 ${d.sel.length} 個價值</p><div class="row wrap">${d.sel.map(id => { const v = CG.VALUES[id]; return `<span class="chip bg-${v.bg}">${e(v.name)}</span>`; }).join('')}</div>`;
     } else if (r.t === 'values') {
       body = `<p class="sec">最在乎的 ${d.sel.length} 個價值</p><p class="tiny muted" style="margin:-4px 0 10px">目前工作的滿足度（1–10）</p>
