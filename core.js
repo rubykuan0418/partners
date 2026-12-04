@@ -63,6 +63,7 @@
 
   CG.summary = (tool, d) => {
     if (!d) return '';
+    if (tool === 'values' && d.groups) return d.groups.map(g => `${g.label}：` + g.ids.map(vname).join('、')).join('｜');
     if (tool === 'values') return d.sat ? '最在乎的價值（目前工作滿足度 1–10）：' + CG.valuesBySat(d).map(id => `${vname(id)} ${d.sat[id] || '-'}`).join('、') : d.mid || d.low ? VAL_TIERS.filter(([k]) => d[k] && d[k].length).map(([k, l]) => `${l}：` + d[k].map(vname).join('、')).join('｜') : '最重要的價值：' + d.sel.map(vname).join('、');
     if (tool === 'inventory') return INV_PARTS.filter(([k]) => d[k] && d[k].length).map(([k, l]) => `${l}：` + d[k].map(iname).join('、') + (k === 'grow' ? langTxt(d) : '')).join('｜') + (d.where ? `｜想練習的地方：${d.where}` : '');
     if (tool === 'balance') return CG.BALANCE.map((n, i) => `${n} ${d.now[i]}${Array.isArray(d.ideal) ? '→' + d.ideal[i] : ''}`).join('，') + (d.focus && d.focus.length ? '｜想先調整：' + d.focus.map(i => CG.BALANCE[i]).join('、') : '');
@@ -72,7 +73,9 @@
   /* 給 1-1 教練紀錄用的 Markdown（放進「1-1 教練／牌卡紀錄」資料夾） */
   CG.toMarkdown = (who, r) => {
     const d = r.d, T = CG.TOOLS[r.t], L = [`# ${T.name}｜${who}｜${CG.fmtDate(r.at)}`, ''];
-    if (r.t === 'values' && !d.sat && (d.mid || d.low)) {
+    if (r.t === 'values' && d.groups) {
+      d.groups.forEach(g => L.push(`**${g.label}**`, ...g.ids.map(id => `- ${vname(id)}`), ''));
+    } else if (r.t === 'values' && !d.sat && (d.mid || d.low)) {
       VAL_TIERS.filter(([k]) => d[k] && d[k].length).forEach(([k, l]) => L.push(`**${l}**`, ...d[k].map(id => `- ${vname(id)}`), ''));
     } else if (r.t === 'values' && !d.sat) {
       L.push('**最重要的價值**', ...d.sel.map(id => `- ${vname(id)}`));
@@ -90,6 +93,7 @@
       if (d.focus && d.focus.length) L.push('', `**想先調整**：${d.focus.map(i => CG.BALANCE[i]).join('、')}`);
       if (d.fnote) L.push('', `> ${d.fnote}`);
     }
+    if (d.notes && d.notes.length) L.push('', '**1-1 整理**', ...d.notes.map(x => `- ${x}`));
     if (d.memo) L.push('', `**原始紀錄**：${d.memo}`);
     if (r.note) L.push('', `**同仁想說的話**：${r.note}`);
     L.push('', '—', '自願參加・不用於考核', CG.CREDIT[r.t] ? CG.CREDIT[r.t] : '');
@@ -121,7 +125,10 @@
   CG.renderResult = r => {
     const e = CG.esc, t = CG.TOOLS[r.t], d = r.d;
     let body = '';
-    if (r.t === 'values' && !d.sat && (d.mid || d.low)) {
+    if (r.t === 'values' && d.groups) {
+      const cls = ['t3', 't2', 't2', 't1'];
+      body = d.groups.map((g, i) => `<section class="tier ${g.tier || cls[Math.min(i, 3)]}"><div class="tier-hd"><b>${e(g.label)}</b><i></i></div><div class="tier-bd"><div class="row wrap">${g.ids.map(id => { const v = CG.VALUES[id]; return `<span class="chip ${g.tier === 't1' ? 'white' : 'bg-' + v.bg}">${e(v.name)}</span>`; }).join('')}</div></div></section>`).join('');
+    } else if (r.t === 'values' && !d.sat && (d.mid || d.low)) {
       const tierCls = { sel: 't3', mid: 't2', low: 't1' };
       body = VAL_TIERS.filter(([k]) => d[k] && d[k].length).map(([k, l]) => `<section class="tier ${tierCls[k]}"><div class="tier-hd"><b>${l}</b><i></i></div><div class="tier-bd"><div class="row wrap">${d[k].map(id => { const v = CG.VALUES[id]; return `<span class="chip ${k === 'low' ? 'white' : 'bg-' + v.bg}">${e(v.name)}</span>`; }).join('')}</div></div></section>`).join('');
     } else if (r.t === 'values' && !d.sat) {
@@ -152,7 +159,7 @@
         <div class="tiny muted">${e(CG.pn(r.n))}${r.at ? '・' + CG.fmtDate(r.at) : ''}${r.self ? '・Ruby 整理' : ''}</div>
         <h2 class="serif">${t.name}</h2>
       </div>
-      <div class="work-bd">${body}${d.memo ? `<p class="sec mt">原始紀錄</p><p class="quote small">${e(d.memo)}</p>` : ''}${r.photos && r.photos.length ? `<p class="sec mt">原始照片</p><div class="photos">${r.photos.map(src => `<img src="${e(src)}" alt="${t.name}原始照片" loading="lazy">`).join('')}</div>` : ''}${r.note ? `<p class="sec mt">想說的話</p><p class="quote">${e(r.note)}</p>` : ''}</div>
+      <div class="work-bd">${body}${d.notes && d.notes.length ? `<p class="sec mt">1-1 整理</p><ul class="notes small">${d.notes.map(x => `<li>${e(x)}</li>`).join('')}</ul>` : ''}${d.memo ? `<p class="sec mt">原始紀錄</p><p class="quote small">${e(d.memo)}</p>` : ''}${r.photos && r.photos.length ? `<p class="sec mt">原始照片</p><div class="photos">${r.photos.map(src => `<img src="${e(src)}" alt="${t.name}原始照片" loading="lazy">`).join('')}</div>` : ''}${r.note ? `<p class="sec mt">想說的話</p><p class="quote">${e(r.note)}</p>` : ''}</div>
       <div class="work-ft tiny muted serif">${r.by ? e(r.by) + ' ・ ' : ''}${e(CG.SITE.title)}</div>
     </article>`;
   };
