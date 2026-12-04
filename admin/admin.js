@@ -212,7 +212,7 @@
       <div class="resplit wide1"><div><div class="frame">${CG.renderResult(Object.assign({}, r, { n }))}</div>${CG.CREDIT[r.t] ? `<p class="credit">${e(CG.CREDIT[r.t])}</p>` : ''}</div>
       <div>${r.ok ? `<p class="tiny muted" style="margin:0 0 12px">✓ ${CG.fmtDate(r.ok)} 看過說明，自願參加</p>` : ''}<p class="sec">文字摘要</p><p class="quote small">${e(CG.summary(r.t, r.d))}</p>
       ${r.note ? `<p class="sec mt">想說的話</p><p class="quote small">${e(r.note)}</p>` : ''}
-      <p class="tiny muted mt">${IC.folder} 已存在「${CARD_DIR}」，也記進 ${e(n)} 的 1-1 紀錄。</p>
+      ${it.file ? `<p class="tiny muted mt">${IC.folder} 已存在「${CARD_DIR}」，也記進 ${e(n)} 的 1-1 紀錄。</p>` : ''}
       <div class="row wrap mt noprint"><button class="btn white" data-cs>複製摘要</button><button class="btn white" data-pr>列印 / PDF</button></div>
       <p class="mt noprint"><button class="linkbtn" data-delr style="color:var(--accent)">刪除這筆結果</button></p></div></div>`;
   }
