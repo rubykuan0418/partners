@@ -91,11 +91,12 @@
 
   function initProg(t) {
     if (t === 'values') return { i: 0, sel: [], sat: {}, phase: 'pick', mode: 'card', seq: shuffle(Object.keys(CG.VALUES).map(Number)) };
+    if (t === 'growth') return { phase: 'pick', sel: [], lv: {}, note: {}, lang: { name: '', skills: [] } };
     if (t === 'balance') return { now: CG.BALANCE.map(() => 5), ideal: null, phase: 'now', focus: [], fnote: '' };
     if (t === 'inventory') return { i: 0, use: [], grow: [], mode: 'card', phase: 'pick', lang: { name: '', skills: [] }, where: '', seq: shuffle(CG.INV.map(c => c.id).concat(CG.INV_LANG.id)) };
   }
 
-  const run = () => { document.body.classList.remove('has-desk-cta'); ({ values, balance, inventory })[S.cs.t](); };
+  const run = () => { document.body.classList.remove('has-desk-cta'); ({ values, balance, inventory, growth })[S.cs.t](); };
 
   function finish(d) {
     S.result = { v: 1, id: S.cs.id, cn: S.cs.cn, n: S.cs.n, by: S.cs.by, t: S.cs.t, at: Date.now(), d };
@@ -297,6 +298,58 @@
       keep();
       const d = { use: P.use.slice(), grow: P.grow.slice(), where: P.where.trim() };
       if (hasLang) d.lang = { name: P.lang.name.trim(), skills: CG.LANG_SKILLS.filter(k => P.lang.skills.includes(k)) };
+      finish(d);
+    };
+  }
+
+  /* ---------- 職能成長（最想提升的 1–5 個，含外語） ---------- */
+  const GMAX = 5;
+  function invInfoHTML(c) {
+    return `<ul class="dlines">${c.desc.map(x => `<li>${e(x)}</li>`).join('')}</ul>
+      <dl class="jdl"><div class="full"><dt>適合發揮的地方</dt><dd>${e(c.fit[0])}｜${e(c.fit[1])}</dd></div>
+        <div class="full"><dt>想提升的話</dt><dd>${c.improve.map(x => e(x.replace(/^\d+\.\s*/, ''))).join('；')}</dd></div></dl>`;
+  }
+  function growth() {
+    const P = S.prog;
+    if (P.phase === 'rate') return growthRate();
+    const all = CG.INV.concat(CG.INV_LANG);
+    const toggle = id => { const n = P.sel.indexOf(id); if (n >= 0) P.sel.splice(n, 1); else if (P.sel.length < GMAX) P.sel.push(id); else { toast(`最多 ${GMAX} 個，先取消一個再選`); return false; } save(); return true; };
+    view(`<div class="row"><span class="grow sec" style="margin:0">職能成長</span></div>
+      <h2 class="serif" style="font-size:28px">最想提升的 1–${GMAX} 個</h2>
+      <p class="muted small" style="margin:2px 0 0">不用管現在好不好，選你接下來最想加強的。</p>
+      ${CG.INV_GROUPS.map(([k, n, bg]) => `<p class="groupname"><i class="bg-${bg}"></i>${n}</p><div class="grid jgrid">${all.filter(c => c.g === k).map(c => { const o = P.sel.includes(c.id); return `
+        <div class="jtile ${o ? 'on' : ''}"><button class="jt-main" data-t="${c.id}" aria-pressed="${o}"><b>${e(c.title)}${c.extra ? '<span class="newtag">新增</span>' : ''}</b><span>${e(c.desc[0])}</span></button>
+          <button class="jt-info" data-info="${c.id}" aria-label="${e(c.title)}的詳細內容">詳細</button></div>`; }).join('')}</div>`).join('')}`,
+      `<span class="count grow">已選 <b>${P.sel.length}</b> / 1–${GMAX}</span><button class="btn solid" id="fin" ${P.sel.length ? '' : 'disabled'}>下一步</button>`);
+    on('[data-t]', el => { if (toggle(+el.dataset.t)) keepScroll(growth); });
+    on('[data-info]', el => {
+      const c = CG.INV_BY[+el.dataset.info], on_ = P.sel.includes(c.id);
+      const s = sheet(`<h3>${e(c.title)}</h3>${invInfoHTML(c)}<button class="btn ${on_ ? 'white' : 'solid'} block mt" id="tg">${on_ ? '取消選擇' : '想提升'}</button>`);
+      s.querySelector('#tg').onclick = () => { if (toggle(c.id)) { close(); keepScroll(growth); } };
+    });
+    document.getElementById('fin').onclick = () => { P.phase = 'rate'; save(); growth(); };
+  }
+  function growthRate() {
+    const P = S.prog, ok = P.sel.every(id => P.lv[id]);
+    view(`${backBtn()}<h2 class="serif" style="font-size:28px">有多想提升？</h2>
+      <p class="muted small" style="margin:2px 0 0">也可以寫下想怎麼做、需要什麼支持（可不填）。</p>
+      <div class="stack mt">${P.sel.map(id => { const c = CG.INV_BY[id], v = P.lv[id] || 0; return `
+        <section class="gcard"><b class="serif" style="font-size:20px">${e(c.title)}</b>
+          <div class="lvl" role="group" aria-label="${e(c.title)}想提升的程度">${[1, 2, 3, 4, 5].map(k => `<button class="${k <= v ? 'fill' : ''} ${k === v ? 'on' : ''}" data-lv="${id}" data-v="${k}" aria-label="${CG.GROW_LV[k]}"><i></i><span>${CG.GROW_LV[k]}</span></button>`).join('')}</div>
+          ${c.id === CG.INV_LANG.id ? `<div class="langbox"><label class="lab" for="lg">哪一種語言？</label><input class="field" id="lg" value="${e(P.lang.name)}" placeholder="例如：英文、日文">
+            <p class="lab" style="margin-top:12px">想加強哪些？</p><div class="row wrap">${CG.LANG_SKILLS.map(k => `<button class="opt ${P.lang.skills.includes(k) ? 'on' : ''}" data-sk="${k}">${k}</button>`).join('')}</div></div>` : ''}
+          <textarea class="field" data-note="${id}" placeholder="想怎麼提升、需要什麼支持？" style="margin-top:12px;min-height:72px">${e(P.note[id] || '')}</textarea></section>`; }).join('')}</div>`,
+      `<span class="grow"></span><button class="btn solid" id="fin" ${ok ? '' : 'disabled'}>完成</button>`);
+    const keep = () => { document.querySelectorAll('[data-note]').forEach(t => { P.note[t.dataset.note] = t.value; }); const lg = document.getElementById('lg'); if (lg) P.lang.name = lg.value; save(); };
+    document.querySelectorAll('textarea, #lg').forEach(t => t.addEventListener('input', keep));
+    on('[data-lv]', el => { keep(); P.lv[el.dataset.lv] = +el.dataset.v; save(); keepScroll(growthRate); });
+    on('[data-sk]', el => { keep(); const k = el.dataset.sk, n = P.lang.skills.indexOf(k); if (n >= 0) P.lang.skills.splice(n, 1); else P.lang.skills.push(k); save(); keepScroll(growthRate); });
+    on('[data-back]', () => { keep(); P.phase = 'pick'; save(); growth(); });
+    document.getElementById('fin').onclick = () => {
+      keep();
+      const items = P.sel.map(id => ({ id, lv: P.lv[id], note: (P.note[id] || '').trim() })).sort((a, b) => b.lv - a.lv);
+      const d = { items };
+      if (P.sel.includes(CG.INV_LANG.id)) d.lang = { name: P.lang.name.trim(), skills: CG.LANG_SKILLS.filter(k => P.lang.skills.includes(k)) };
       finish(d);
     };
   }

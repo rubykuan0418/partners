@@ -66,6 +66,7 @@
     if (tool === 'values' && d.groups) return d.groups.map(g => `${g.label}：` + g.ids.map(vname).join('、')).join('｜');
     if (tool === 'values') return d.sat ? '最在乎的價值（目前工作滿足度 1–10）：' + CG.valuesBySat(d).map(id => `${vname(id)} ${d.sat[id] || '-'}`).join('、') : d.mid || d.low ? VAL_TIERS.filter(([k]) => d[k] && d[k].length).map(([k, l]) => `${l}：` + d[k].map(vname).join('、')).join('｜') : '最重要的價值：' + d.sel.map(vname).join('、');
     if (tool === 'inventory') return INV_PARTS.filter(([k]) => d[k] && d[k].length).map(([k, l]) => `${l}：` + d[k].map(iname).join('、') + (k === 'grow' ? langTxt(d) : '')).join('｜') + (d.where ? `｜想練習的地方：${d.where}` : '');
+    if (tool === 'growth') return d.items.map(it => `${iname(it.id)}（${CG.GROW_LV[it.lv]}）` + (it.id === CG.INV_LANG.id && d.lang ? `［${d.lang.name || '外語'} ${d.lang.skills.join('')}］` : '') + (it.note ? `：${it.note}` : '')).join('｜');
     if (tool === 'balance') return CG.BALANCE.map((n, i) => `${n} ${d.now[i]}${Array.isArray(d.ideal) ? '→' + d.ideal[i] : ''}`).join('，') + (d.focus && d.focus.length ? '｜想先調整：' + d.focus.map(i => CG.BALANCE[i]).join('、') : '');
     return '';
   };
@@ -87,6 +88,9 @@
     } else if (r.t === 'inventory') {
       INV_PARTS.filter(([k]) => d[k] && d[k].length).forEach(([k, l]) => L.push(`**${l}**`, ...d[k].map(id => `- ${iname(id)}${k === 'grow' && id === CG.INV_LANG.id ? langTxt(d) : ''}`), ''));
       if (d.where) L.push('', `**想練習的地方**：${d.where}`);
+    } else if (r.t === 'growth') {
+      L.push('| 想提升的職能 | 有多想（1–5） | 想法 |', '|---|---|---|');
+      d.items.forEach(it => L.push(`| ${iname(it.id)}${it.id === CG.INV_LANG.id && d.lang ? `（${d.lang.name || '外語'} ${d.lang.skills.join('')}）` : ''} | ${it.lv} ${CG.GROW_LV[it.lv]} | ${(it.note || '').replace(/\|/g, '／')} |`));
     } else if (r.t === 'balance') {
       L.push('| 面向 | 現在 | 理想 |', '|---|---|---|');
       CG.BALANCE.forEach((n, i) => L.push(`| ${n} | ${d.now[i]} | ${Array.isArray(d.ideal) ? d.ideal[i] : ''} |`));
@@ -144,6 +148,12 @@
       const tierOf = { use: 't3', str: 't3', weak: 't1', grow: 't2' };
       body = INV_PARTS.filter(([k]) => d[k] && d[k].length).map(([k, l]) => `<section class="tier ${tierOf[k]}"><div class="tier-hd"><b>${l}</b><i></i></div><div class="tier-bd">${d[k].map(id => card(id, k === 'grow' || k === 'weak')).join('')}</div></section>`).join('')
         + (d.where ? `<p class="sec mt">想練習的地方</p><p class="quote">${e(d.where)}</p>` : '');
+    } else if (r.t === 'growth') {
+      body = `<p class="sec">最想提升的 ${d.items.length} 個</p><div class="stack">${d.items.map(it => { const c = CG.INV_BY[it.id], gm = CG.INV_GROUPS.find(x => x[0] === c.g);
+        return `<div class="gres"><div class="row"><b class="grow serif" style="font-size:19px">${e(c.title)}</b><span class="tiny muted">${gm[1]}</span></div>
+          <div class="lvdots" aria-label="${CG.GROW_LV[it.lv]}">${[1, 2, 3, 4, 5].map(k => `<i class="${k <= it.lv ? 'on' : ''}"></i>`).join('')}<span>${CG.GROW_LV[it.lv]}</span></div>
+          ${it.id === CG.INV_LANG.id && d.lang ? `<p class="small" style="margin:6px 0 0">${e(d.lang.name || '外語')}${d.lang.skills.length ? '・想加強 ' + d.lang.skills.join('、') : ''}</p>` : ''}
+          ${it.note ? `<p class="quote small" style="margin-top:8px">${e(it.note)}</p>` : ''}</div>`; }).join('')}</div>`;
     } else if (r.t === 'balance') {
       const hasI = Array.isArray(d.ideal);
       body = `${CG.radar(hasI ? [{ vals: d.ideal, fill: '#F7EDCF', stroke: '#C2A878', dash: 1, op: .5 }, { vals: d.now, fill: '#E3EADD', stroke: '#4F6652', op: .7 }] : [{ vals: d.now, fill: '#E3EADD', stroke: '#4F6652', op: .7 }], CG.BALANCE)}
