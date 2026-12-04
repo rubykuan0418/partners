@@ -605,3 +605,9 @@ textarea.ftext{min-height:200px}
 .satrow{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center}
 .satrow .meter{grid-template-columns:0 1fr 24px}
 .backupnote{color:var(--ink2);background:var(--butter);border-radius:14px;padding:8px 12px}
+.rec{background:var(--card);border-radius:20px 12px 22px 10px;padding:14px 16px}
+.rec h3{font-size:18px;margin:0 0 6px}
+.rec p{margin:4px 0;line-height:1.65}
+.rec p.sub{padding-left:1.2em}
+.followbox{margin-top:12px;background:var(--butter);border-radius:16px 10px 18px 8px;padding:10px 14px}
+.followbox p{margin:2px 0 0;line-height:1.6}
