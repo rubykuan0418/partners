@@ -18,7 +18,7 @@
   };
   const SITE_DEF = location.origin + location.pathname.replace(/admin\/(index\.html)?$/, '');
 
-  let dir = null, M = null, FILES = {}, sel = null, item = null, allRec = false;
+  let dir = null, M = null, FILES = {}, sel = null, item = null, showAway = false;
   const mq = window.matchMedia('(min-width: 900px)'), wide = () => mq.matches;
   mq.addEventListener('change', () => dir && render());
 
@@ -120,8 +120,11 @@
   }
   const lastFollow = txt => { for (const r of records(txt)) { const l = r.lines.find(x => /^-\s*下次追蹤[：:]/.test(x)); if (l) { const v = l.replace(/^-\s*下次追蹤[：:]\s*/, '').trim(); if (v) return { date: r.title.split('｜')[0], v }; } } return null; };
   const inl = s => e(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^([^：<]{1,14})：/, '<b>$1</b>：');
-  const recHTML = r => `<article class="rec"><h3 class="serif">${e(r.title)}</h3><div class="small">${r.lines.map(l => /^\s*-\s/.test(l)
-    ? `<p class="${/^\s{2,}-/.test(l) ? 'sub' : ''}">${inl(l.replace(/^\s*-\s*/, ''))}</p>` : `<p>${inl(l)}</p>`).join('')}</div></article>`;
+  const recBody = r => r.lines.map(l => /^\s*-\s/.test(l)
+    ? `<p class="${/^\s{2,}-/.test(l) ? 'sub' : ''}">${inl(l.replace(/^\s*-\s*/, ''))}</p>` : `<p>${inl(l)}</p>`).join('');
+  // 每筆紀錄收合成一行（日期＋主題），點開才看內容；預設只打開最新一筆
+  const recHTML = (r, open) => { const [d, ...t] = r.title.split('｜');
+    return `<details class="rec" ${open ? 'open' : ''}><summary><span class="rec-d">${e(d)}</span><b class="rec-t">${e(t.join('｜') || '')}</b></summary><div class="small rec-b">${recBody(r)}</div></details>`; };
 
   // 在「## 紀錄」底下（範本註解之後）插入新的一段，新的放最上面；寫入前先重讀檔案，不蓋掉別處的修改
   async function insertEntry(name, block) {
@@ -160,7 +163,12 @@
     if (!o.m && !o.self) return siteBase() + '#k=' + [o.t, o.cn, o.id, '', o.n || ''].map(x => encodeURIComponent(x).replace(/\./g, '%2E')).join('.');
     return siteBase() + '#c=' + CG.encode(o);
   };
-  const go = (n, it = null) => { sel = n; item = it; allRec = false; render(); window.scrollTo(0, 0); };
+  const go = (n, it = null) => { sel = n; item = it; render(); window.scrollTo(0, 0); };
+  // 暫時轉出：到了轉出日期就移到「暫時轉出」分組，資料都留著
+  const today0 = () => new Date().toISOString().slice(0, 10);
+  const isAway = n => { const p = P(n); return !!(p && p.awayFrom && p.awayFrom <= today0()); };
+  const awaySoon = n => { const p = P(n); return !!(p && p.awayFrom && p.awayFrom > today0()); };
+  const md = s => s.replace(/(\d{4})-(\d{2})-(\d{2})/, (x, y, m, d) => `${y}/${+m}/${+d}`);
 
   function render() {
     if (sel && !FILES.hasOwnProperty(sel)) { sel = null; item = null; }
@@ -176,24 +184,31 @@
     bind();
   }
 
+  function rowHTML(n) {
+    const r = records(FILES[n])[0], p = P(n);
+    const sub = isAway(n) ? `${md(p.awayFrom)} 轉出${p.awayNote ? '・' + e(p.awayNote) : ''}` : r ? '上次 ' + e(r.title.split('｜')[0]) : '還沒有紀錄';
+    return `<button class="listrow ${n === sel ? 'cur' : ''} ${isAway(n) ? 'away' : ''}" data-c="${e(n)}"><span class="caseav serif">${e([...n][0])}</span>
+      <span class="grow"><b>${e(n)}</b><br><span class="tiny muted">${sub}</span></span>
+      ${awaySoon(n) ? `<span class="chip white">${md(p.awayFrom).slice(5)} 轉出</span>` : ''}${newOnes(n) ? '<span class="chip bg-sage">新結果</span>' : ''}${IC.next}</button>`;
+  }
+
   function listHTML() {
     return `<div class="row"><div class="grow"><p class="sec" style="margin:0">1-1 ・ 管理頁</p>
         <h1 class="serif" style="font-size:32px">${e(CG.SITE.title)}</h1></div>
         <button class="back" data-reload aria-label="重新讀取資料夾" title="重新讀取資料夾" style="margin:0 2px 0 0">${IC.sync}</button>
         <button class="back" data-set aria-label="設定" style="margin:0">${IC.gear}</button></div>${CG.FLOURISH}
       <div class="row wrap" style="margin-top:12px"><button class="btn white" data-imp>貼上結果連結</button><button class="btn white" data-add>${IC.plus}新增夥伴</button></div>
-      <div class="mt">${people().map(n => { const f = lastFollow(FILES[n]), r = records(FILES[n])[0];
-        return `<button class="listrow ${n === sel ? 'cur' : ''}" data-c="${e(n)}"><span class="caseav serif">${e([...n][0])}</span>
-          <span class="grow"><b>${e(n)}</b><br><span class="tiny muted">${r ? '上次 ' + e(r.title.split('｜')[0]) : '還沒有紀錄'}</span></span>
-          ${newOnes(n) ? '<span class="chip bg-sage">新結果</span>' : ''}${IC.next}</button>`; }).join('') || '<div class="card center" style="padding:30px">資料夾裡還沒有夥伴的 .md 檔</div>'}</div>
+      <div class="mt">${people().filter(n => !isAway(n)).map(rowHTML).join('') || '<div class="card center" style="padding:30px">資料夾裡還沒有夥伴的 .md 檔</div>'}</div>
+      ${people().some(isAway) ? `<button class="grouphd" data-away aria-expanded="${showAway}">${showAway ? '▾' : '▸'} 暫時轉出（${people().filter(isAway).length}）</button>
+        ${showAway ? `<div class="awaylist">${people().filter(isAway).map(rowHTML).join('')}</div>` : ''}` : ''}
       <p class="center tiny muted mt">${IC.folder} ${e(dir.name)}</p>`;
   }
 
   function detailHTML(n) {
     const p = P(n), recs = records(FILES[n]), f = lastFollow(FILES[n]);
     const items = p.items.slice().sort((a, b) => b.at - a.at);
-    const shown = allRec ? recs : recs.slice(0, 3);
     return `${wide() ? '' : `<button class="back" data-home>${IC.back}${e(CG.SITE.title)}</button>`}
+      ${isAway(n) || awaySoon(n) ? `<p class="awaynote">${awaySoon(n) ? `${md(p.awayFrom)} 起暫時轉出` : `${md(p.awayFrom)} 起暫時轉出，紀錄都留著`}${p.awayNote ? '・' + e(p.awayNote) : ''}</p>` : ''}
       <div class="row"><div class="grow"><h1 class="serif" style="font-size:32px">${e(n)}</h1></div>
         <button class="linkbtn" data-edit>編輯</button>${wide() ? `<button class="btn white" data-assign>${IC.plus}指派工具</button><button class="btn solid" data-rec>${IC.plus}1-1 紀錄</button>` : ''}</div>
       ${f ? `<div class="followbox"><span class="tiny muted">下次追蹤・${e(f.date)}</span><p>${e(f.v)}</p></div>` : ''}
@@ -201,8 +216,9 @@
         <button class="listrow" data-i="${e(it.id)}"><i class="dot bg-${T.color}"></i>
           <span class="grow"><b>${T.name}</b><br><span class="tiny muted">${it.result ? '完成 ' + CG.fmtDate(it.result.at) : '指派 ' + CG.fmtDate(it.at)}</span></span>
           <span class="chip ${it.result ? (it.seen ? 'bg-sage' : 'bg-butter') : 'white'}">${it.result ? (it.seen ? '已完成' : '新結果') : '等待中'}</span></button>`; }).join('')}</div>` : ''}
-      <p class="sec mt">1-1 紀錄</p>
-      ${shown.length ? `<div class="stack">${shown.map(recHTML).join('')}</div>${recs.length > 3 && !allRec ? `<p class="center"><button class="linkbtn" data-all>看全部 ${recs.length} 筆</button></p>` : ''}`
+      <p class="sec mt">1-1 紀錄${recs.length ? `<span class="tiny muted">　${recs.length} 筆</span>` : ''}</p>
+      ${recs.length ? recs.map((r, i) => { const y = r.title.slice(0, 4), py = i ? recs[i - 1].title.slice(0, 4) : '';
+          return `${/^\d{4}$/.test(y) && y !== py && i ? `<p class="yearhd">${y}</p>` : ''}${recHTML(r, i === 0)}`; }).join('')
         : '<div class="card center" style="padding:26px">還沒有紀錄</div>'}`;
   }
 
@@ -222,6 +238,7 @@
     on('[data-imp]', importSheet);
     on('[data-add]', addPerson);
     on('[data-set]', settings);
+    on('[data-away]', () => { showAway = !showAway; render(); });
     on('[data-reload]', async () => { await loadAll(); render(); toast('已重新讀取資料夾'); });
     on('[data-home]', () => go(null));
     on('[data-detail]', () => go(sel));
@@ -230,7 +247,6 @@
     on('[data-edit]', () => edit(n));
     on('[data-assign]', () => assign(n));
     on('[data-rec]', () => recForm(n));
-    on('[data-all]', () => { allRec = true; render(); });
     on('[data-i]', el => { const it = p.items.find(i => i.id === el.dataset.i); it.result ? go(n, it) : linkSheet(n, it); });
     if (item) {
       const r = item.result;
@@ -281,13 +297,34 @@
       await loadAll(); close(); go(n);
     };
   }
+  // 在 .md 的「## 狀態」寫一行管理狀態（沒有轉出就拿掉這一段）
+  async function writeStatus(n) {
+    const p = P(n), cur = await readText(n + '.md'); if (cur == null) return;
+    let t = cur.replace(/## 狀態\n[\s\S]*?\n\n(?=## )/, '');
+    if (p.awayFrom) {
+      const sec = `## 狀態\n- 管理狀態：${p.awayFrom} 起暫時轉出，不由 Ruby 管理${p.awayNote ? '（' + p.awayNote + '）' : ''}；紀錄保留\n\n`;
+      const k = t.search(/^## (職等|紀錄)/m); t = k < 0 ? t + '\n' + sec : t.slice(0, k) + sec + t.slice(k);
+    }
+    if (t !== cur) { await writeText(n + '.md', t); FILES[n] = t; }
+  }
   function edit(n) {
     const p = P(n);
     const s = sheet(`<h3>${e(n)}</h3>
       <label class="lab" for="nk">同仁看到的稱呼（可不填）</label><input class="field" id="nk" value="${e(p.nick || '')}">
       <p class="tiny muted" style="margin:4px 0 0">稱呼會放在連結裡；不填就只用代號。</p>
+      <p class="sec mt">暫時轉出</p>
+      <div class="row"><div style="flex:0 0 170px"><label class="lab" for="af">轉出日期</label><input class="field" type="date" id="af" value="${e(p.awayFrom || '')}"></div>
+        <div class="grow"><label class="lab" for="an">備註</label><input class="field" id="an" value="${e(p.awayNote || '')}" placeholder="例如 可能 2027 Q3 回來"></div></div>
+      <p class="tiny muted" style="margin:4px 0 0">到了轉出日期會移到「暫時轉出」，紀錄都留著。</p>
+      ${p.awayFrom ? '<p><button class="linkbtn" id="back">回到我的夥伴（清除轉出）</button></p>' : ''}
       <button class="btn solid block mt" id="ok">儲存</button>`);
-    s.querySelector('#ok').onclick = async () => { p.nick = s.querySelector('#nk').value.trim(); await saveMeta(); close(); render(); };
+    const done = async () => { await saveMeta(); await writeStatus(n); close(); render(); };
+    s.querySelector('#ok').onclick = async () => {
+      p.nick = s.querySelector('#nk').value.trim();
+      p.awayFrom = s.querySelector('#af').value || undefined; p.awayNote = p.awayFrom ? s.querySelector('#an').value.trim() : undefined;
+      await done();
+    };
+    const bk = s.querySelector('#back'); if (bk) bk.onclick = async () => { delete p.awayFrom; delete p.awayNote; await done(); toast(`${n} 回到我的夥伴`); };
   }
 
   function assign(n) {
