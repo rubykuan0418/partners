@@ -646,3 +646,10 @@ details.rec{border:1px solid #EFE5D6}
 .ratechip.r-PS,.ratechip.r-I,.ratechip.r-U{background:#F7EDCF}
 .gb-sep{color:var(--ink2)}
 .rrow{gap:6px;margin-top:6px}
+.fnchip{margin-left:auto;font-size:13px;padding:3px 10px;border-radius:999px;border:1px solid #E3D6C2;color:var(--ink2)}
+.gb-old{border-top:1px dashed #EFE5D6;padding-top:8px}
+.gb-old summary{cursor:pointer;list-style:none}
+.gb-old summary::-webkit-details-marker{display:none}
+.gb-old summary::before{content:'▸ '}
+.gb-old[open] summary::before{content:'▾ '}
+.gb-old .gb-axis{margin-top:8px}
