@@ -684,3 +684,5 @@ details.rec{border:1px solid #EFE5D6}
 .ag-list ul{margin:4px 0 0;padding-left:22px;font-size:14px;color:var(--ink2)}
 .ag-done{margin-top:12px}
 .pcols .sec.mt:first-child{margin-top:0}
+.ag-done{gap:14px;align-items:center}
+.toast .toast-undo{color:#F7EDCF;margin-left:14px}
