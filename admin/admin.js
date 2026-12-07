@@ -179,16 +179,22 @@
     if (sec) { const k = t.search(/^## /m); t = k < 0 ? t + '\n' + sec : t.slice(0, k) + sec + t.slice(k); }
     if (t !== cur) { await writeText(n + '.md', t); FILES[n] = t; }
   }
-  // 全部攤開、不用點：議題排成卡片，談話跳來跳去也能一眼找到；問句最顯眼，重點次之，背景最淡
+  // 全部攤開、不用點。一欄由上往下讀：左邊固定是議題名稱（談話跳來跳去時從這裡找），
+  // 右邊每一題都是同樣的順序：要問的話 → 要掌握的重點 → 背景
   function agendaHTML(n) {
     const a = parseAgenda(FILES[n]);
     if (!a) return `<section class="agenda empty"><span class="tiny muted">這次要談</span><button class="linkbtn" data-ag>＋ 準備議題</button></section>`;
     const goal = a.notes.find(x => x.k === '目標'), others = a.notes.filter(x => x !== goal);
-    return `<section class="agenda"><div class="ag-top"><div class="grow"><span class="tiny muted">${a.date ? e(md(a.date)) : '這次要談'}</span>${a.occ ? `<b class="ag-occ">${e(a.occ)}</b>` : ''}
-        ${goal ? `<p class="ag-goal">${inl(goal.v)}</p>` : ''}${others.map(x => `<p class="ag-note"><b>${e(x.k)}</b>${inl(x.v)}</p>`).join('')}</div>
-        <div class="row ag-acts"><button class="linkbtn" data-ag>編輯</button><button class="linkbtn" data-agrec>記一筆</button><button class="btn white" data-agend>談完了</button></div></div>
-      <div class="ag-cards">${a.topics.map((x, i) => `<div class="ag-card"><p class="ag-ct"><span class="ag-n">${i + 1}</span>${inl(x.t)}</p>
-        ${x.sub.map(y => `<p class="ag-${y.k}">${y.k === 'ask' ? '<i>問</i>' : ''}${inl(y.v)}</p>`).join('')}</div>`).join('')}</div></section>`;
+    const part = (x, k) => x.sub.filter(y => y.k === k);
+    return `<section class="agenda">
+      <header class="ag-head"><div class="grow"><p class="ag-when">${a.date ? e(md(a.date)) : '這次要談'}</p><h2 class="ag-occ">${e(a.occ || '這次要談')}</h2></div>
+        <div class="row ag-acts"><button class="linkbtn" data-ag>編輯</button><button class="linkbtn" data-agrec>記一筆</button><button class="btn white" data-agend>談完了</button></div></header>
+      ${goal || others.length ? `<div class="ag-row ag-intro"><p class="ag-lab">目標</p><div>${goal ? `<p class="ag-goal">${inl(goal.v)}</p>` : ''}${others.map(x => `<p class="ag-bg">${e(x.k)}：${inl(x.v)}</p>`).join('')}</div></div>` : ''}
+      ${a.topics.map((x, i) => `<div class="ag-row"><p class="ag-lab"><span class="ag-n">${i + 1}</span>${inl(x.t)}</p><div>
+        ${part(x, 'ask').map(y => `<p class="ag-ask">${inl(y.v)}</p>`).join('')}
+        ${part(x, 'key').map(y => `<p class="ag-key">${inl(y.v)}</p>`).join('')}
+        ${part(x, 'bg').map(y => `<p class="ag-bg">${inl(y.v)}</p>`).join('')}</div></div>`).join('')}
+    </section>`;
   }
 
   // 在「## 紀錄」底下（範本註解之後）插入新的一段，新的放最上面；寫入前先重讀檔案，不蓋掉別處的修改
