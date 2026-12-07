@@ -150,6 +150,61 @@
     await writeText(name + '.md', t); FILES[name] = t;
   }
 
+
+  /* ---------- 職等主軸（依《ViewSonic 職級職能表》）與評等 ---------- */
+  const GR = {
+    P11: ['把交辦的工作做好', ['品質導向', '持續改善', '計劃與組織']],
+    P12: ['獨立把自己的工作做好、判斷問題', ['品質導向', '持續改善', '計劃與組織', '問題分析與判斷']],
+    P21: ['跨團隊合作，和別人一起把事做成', ['建立夥伴關係', '指導', '溝通協調']],
+    P22: ['讓別人認同、願意一起往前', ['建立夥伴關係', '指導', '溝通協調', '贏得認同', '影響力']],
+    P31: ['看懂市場、創造商業價值與創新', ['市場敏銳度', '拓展商業價值', '創新']],
+    P32: ['經營外部合作，擴大影響', ['市場敏銳度', '拓展商業價值', '創新', '經營外部夥伴關係']],
+    L11: ['開始帶人：建立關係、指導與影響', ['建立夥伴關係', '指導', '溝通協調', '贏得認同', '影響力']],
+    L12: ['帶團隊：授權並領導團隊', ['建立夥伴關係', '指導', '溝通協調', '贏得認同', '影響力', '授權予責', '領導團隊']],
+    L21: ['帶部門：把策略落地、發展人才', ['客戶導向', '策略執行力', '指導與發展人才', '驅動成果', '追求高標', '談判力']],
+    L22: ['訂策略方向、驅動創新', ['客戶導向', '策略執行力', '指導與發展人才', '驅動成果', '追求高標', '談判力', '制定策略方向', '驅動創新']],
+    L31: ['經營事業：市場、決策與組織人才', ['經營外部夥伴關係', '營運決策', '創業家精神', '市場敏銳度', '培育組織人才']],
+    L32: ['帶領組織變革', ['經營外部夥伴關係', '營運決策', '創業家精神', '市場敏銳度', '培育組織人才', '變革領導']]
+  };
+  const RATINGS = ['O', 'E', 'S', 'PS', 'I', 'U'];
+  const nextGrade = g => { const m = /^([A-Z])(\d)(\d)$/.exec(g || ''); if (!m) return null;
+    const n = m[3] === '1' ? `${m[1]}${m[2]}2` : `${m[1]}${+m[2] + 1}1`; return GR[n] ? n : null; };
+  const promoRule = g => { const lv = +g[1], sub = g[2];
+    return { yrs: lv >= 3 ? 3 : 2, perf: sub === '1' && lv >= 2 ? 'O、E' : 'O、E、S' }; };
+  const parseGrade = txt => { const m = /目前職等：([A-Z]\d{2})/.exec(txt || ''); return m ? m[1] : ''; };
+  const parseRatings = txt => { const sec = /## 評等\n([\s\S]*?)(?:\n\n|\n(?=## )|$)/.exec(txt || ''); if (!sec) return [];
+    return sec[1].split('\n').map(l => /^-\s*(\d{4})：(O|E|S|PS|I|U)(?:（(.*)）)?/.exec(l)).filter(Boolean).map(m => ({ y: m[1], r: m[2], note: m[3] || '' })); };
+  const chips = (arr, hi = []) => arr.map(c => `<span class="axchip ${hi.includes(c) ? 'new' : ''}">${e(c)}</span>`).join('');
+
+  function growHTML(n) {
+    const g = parseGrade(FILES[n]), rs = parseRatings(FILES[n]).slice().sort((a, b) => a.y.localeCompare(b.y));
+    if (!g && !rs.length) return '';
+    const ng = nextGrade(g), cur = GR[g], nx = ng && GR[ng], rule = ng && promoRule(ng);
+    return `<section class="growbox">
+      ${g ? `<div class="gb-head"><span class="tiny muted">職等</span><b class="gb-g">${e(g)}</b>${ng ? `<span class="gb-arrow">→</span><b class="gb-g next">${ng}</b><span class="tiny muted">停年 ${rule.yrs} 年・前一年績效 ${rule.perf}</span>` : ''}</div>` : ''}
+      ${cur ? `<div class="gb-axis"><div><p class="tiny muted">目前主軸</p><p class="gb-theme">${e(cur[0])}</p><div class="row wrap">${chips(cur[1])}</div></div>
+        ${nx ? `<div><p class="tiny muted">下一階核心能力</p><p class="gb-theme">${e(nx[0])}</p><div class="row wrap">${chips(nx[1], nx[1].filter(c => !cur[1].includes(c)))}</div></div>` : ''}</div>` : ''}
+      ${rs.length ? `<div class="gb-rate"><span class="tiny muted">評等</span>${rs.map(x => `<span class="ratechip r-${x.r}" title="${e(x.note)}"><small>${x.y}</small>${x.r}</span>`).join('<span class="gb-sep">›</span>')}</div>` : ''}
+    </section>`;
+  }
+
+  // 在 .md 寫「## 職等」「## 評等」兩段（coach 讀的也是這兩段）
+  function gradeSec(g, d) {
+    if (!g) return '';
+    const cur = GR[g], ng = nextGrade(g), nx = ng && GR[ng], rule = ng && promoRule(ng);
+    return `## 職等\n- 目前職等：${g}（${d}）\n${cur ? `- 目前主軸：${cur[0]}——${cur[1].join('、')}\n` : ''}${nx ? `- 下一職等：${ng}｜前職等最低停年 ${rule.yrs} 年｜前一年度績效 ${rule.perf}\n- 下一階核心能力：${nx[0]}——${nx[1].join('、')}（新增：${nx[1].filter(c => !cur[1].includes(c)).join('、') || '無'}）\n` : ''}- 細節見 \`_公司職等職級與晉升.md\`\n\n`;
+  }
+  async function writeGrowth(n, g, rs) {
+    const cur = await readText(n + '.md'); if (cur == null) return;
+    const old = /目前職等：[A-Z]\d{2}（([^）]*)）/.exec(cur);
+    const d = old && parseGrade(cur) === g ? old[1] : today0() + ' 更新';
+    let t = cur.replace(/## 職等\n[\s\S]*?\n\n(?=## )/, '').replace(/## 評等\n[\s\S]*?\n\n(?=## )/, '');
+    const rsec = rs.length ? `## 評等\n${rs.slice().sort((a, b) => b.y.localeCompare(a.y)).map(x => `- ${x.y}：${x.r}${x.note ? '（' + x.note + '）' : ''}`).join('\n')}\n\n` : '';
+    const k = t.search(/^## 紀錄/m), add = gradeSec(g, d) + rsec;
+    t = k < 0 ? t + '\n' + add : t.slice(0, k) + add + t.slice(k);
+    if (t !== cur) { await writeText(n + '.md', t); FILES[n] = t; }
+  }
+
   /* ---------- 版面 ---------- */
   const people = () => Object.keys(FILES).sort((a, b) => a.localeCompare(b));
   const P = n => M.people[n];
@@ -211,6 +266,7 @@
       ${isAway(n) || awaySoon(n) ? `<p class="awaynote">${awaySoon(n) ? `${md(p.awayFrom)} 起暫時轉出` : `${md(p.awayFrom)} 起暫時轉出，紀錄都留著`}${p.awayNote ? '・' + e(p.awayNote) : ''}</p>` : ''}
       <div class="row"><div class="grow"><h1 class="serif" style="font-size:32px">${e(n)}</h1></div>
         <button class="linkbtn" data-edit>編輯</button>${wide() ? `<button class="btn white" data-assign>${IC.plus}指派工具</button><button class="btn solid" data-rec>${IC.plus}1-1 紀錄</button>` : ''}</div>
+      ${growHTML(n)}
       ${f ? `<div class="followbox"><span class="tiny muted">下次追蹤・${e(f.date)}</span><p>${e(f.v)}</p></div>` : ''}
       ${items.length ? `<p class="sec mt">工具</p><div class="itemgrid">${items.map(it => { const T = CG.TOOLS[it.t]; return `
         <button class="listrow" data-i="${e(it.id)}"><i class="dot bg-${T.color}"></i>
@@ -307,18 +363,28 @@
     }
     if (t !== cur) { await writeText(n + '.md', t); FILES[n] = t; }
   }
+  const rateRow = x => `<div class="row rrow"><input class="field" style="flex:0 0 90px" inputmode="numeric" maxlength="4" value="${e(x.y)}" aria-label="年度">
+    <select class="field" style="flex:0 0 90px" aria-label="評等">${RATINGS.map(r => `<option ${r === x.r ? 'selected' : ''}>${r}</option>`).join('')}</select>
+    <input class="field grow" value="${e(x.note)}" placeholder="備註（可不填）" aria-label="備註"></div>`;
   function edit(n) {
     const p = P(n);
     const s = sheet(`<h3>${e(n)}</h3>
       <label class="lab" for="nk">同仁看到的稱呼（可不填）</label><input class="field" id="nk" value="${e(p.nick || '')}">
       <p class="tiny muted" style="margin:4px 0 0">稱呼會放在連結裡；不填就只用代號。</p>
+      <p class="sec mt">職等與評等</p>
+      <label class="lab" for="gd">目前職等</label><select class="field" id="gd"><option value="">未填</option>${Object.keys(GR).map(k => `<option ${k === parseGrade(FILES[n]) ? 'selected' : ''}>${k}</option>`).join('')}</select>
+      <div id="rts">${parseRatings(FILES[n]).map(x => rateRow(x)).join('')}</div>
+      <button class="linkbtn" id="addr">＋ 加一年的評等</button>
       <p class="sec mt">暫時轉出</p>
       <div class="row"><div style="flex:0 0 170px"><label class="lab" for="af">轉出日期</label><input class="field" type="date" id="af" value="${e(p.awayFrom || '')}"></div>
         <div class="grow"><label class="lab" for="an">備註</label><input class="field" id="an" value="${e(p.awayNote || '')}" placeholder="例如 可能 2027 Q3 回來"></div></div>
       <p class="tiny muted" style="margin:4px 0 0">到了轉出日期會移到「暫時轉出」，紀錄都留著。</p>
       ${p.awayFrom ? '<p><button class="linkbtn" id="back">回到我的夥伴（清除轉出）</button></p>' : ''}
       <button class="btn solid block mt" id="ok">儲存</button>`);
-    const done = async () => { await saveMeta(); await writeStatus(n); close(); render(); };
+    s.querySelector('#addr').onclick = () => s.querySelector('#rts').insertAdjacentHTML('beforeend', rateRow({ y: String(new Date().getFullYear()), r: 'S', note: '' }));
+    const readGrowth = () => [...s.querySelectorAll('.rrow')].map(r => { const [y, sel, nt] = r.querySelectorAll('input, select');
+      return { y: y.value.trim(), r: sel.value, note: nt.value.trim() }; }).filter(x => /^\d{4}$/.test(x.y));
+    const done = async () => { await saveMeta(); await writeStatus(n); await writeGrowth(n, s.querySelector('#gd').value, readGrowth()); close(); render(); };
     s.querySelector('#ok').onclick = async () => {
       p.nick = s.querySelector('#nk').value.trim();
       p.awayFrom = s.querySelector('#af').value || undefined; p.awayNote = p.awayFrom ? s.querySelector('#an').value.trim() : undefined;
