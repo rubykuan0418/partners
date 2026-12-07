@@ -612,3 +612,18 @@ textarea.ftext{min-height:200px}
 .followbox{margin-top:12px;background:var(--butter);border-radius:16px 10px 18px 8px;padding:10px 14px}
 .followbox p{margin:2px 0 0;line-height:1.6}
 .notes{margin:6px 0 0;padding-left:1.2em;line-height:1.7}.notes li{margin:3px 0}
+/* 1-1 紀錄收合 */
+details.rec{padding:0;margin:8px 0}
+details.rec>summary{list-style:none;cursor:pointer;display:flex;gap:12px;align-items:baseline;padding:12px 16px;min-height:44px}
+details.rec>summary::-webkit-details-marker{display:none}
+details.rec>summary::after{content:'▸';margin-left:auto;color:var(--ink2)}
+details.rec[open]>summary::after{content:'▾'}
+.rec-d{font-variant-numeric:tabular-nums;color:var(--ink2);font-size:14px;flex:0 0 auto}
+.rec-t{font-weight:600;line-height:1.45}
+.rec-b{padding:0 16px 14px}
+.yearhd{margin:18px 0 4px;font-size:13px;color:var(--ink2);letter-spacing:.08em}
+/* 暫時轉出 */
+.grouphd{display:block;width:100%;text-align:left;margin-top:18px;padding:10px 4px;background:none;border:0;border-top:1px solid #E3D6C2;color:var(--ink2);font-size:15px;cursor:pointer}
+.listrow.away{opacity:.72}
+.awaynote{margin:0 0 6px;font-size:14px;color:var(--ink2);background:var(--card);border-radius:12px;padding:8px 12px;display:inline-block}
+details.rec{border:1px solid #EFE5D6}
