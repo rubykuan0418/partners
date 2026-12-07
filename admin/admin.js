@@ -179,23 +179,16 @@
     if (sec) { const k = t.search(/^## /m); t = k < 0 ? t + '\n' + sec : t.slice(0, k) + sec + t.slice(k); }
     if (t !== cur) { await writeText(n + '.md', t); FILES[n] = t; }
   }
-  const AGS = {}; // 畫面上的勾選與目前打開的議題（只記在這次瀏覽，不寫進檔案）
+  // 全部攤開、不用點：議題排成卡片，談話跳來跳去也能一眼找到；問句最顯眼，重點次之，背景最淡
   function agendaHTML(n) {
     const a = parseAgenda(FILES[n]);
     if (!a) return `<section class="agenda empty"><span class="tiny muted">這次要談</span><button class="linkbtn" data-ag>＋ 準備議題</button></section>`;
-    const st = AGS[n] || (AGS[n] = { done: [], open: 0 });
     const goal = a.notes.find(x => x.k === '目標'), others = a.notes.filter(x => x !== goal);
-    return `<section class="agenda"><div class="row"><div class="grow"><span class="tiny muted">${a.date ? e(md(a.date)) : '這次要談'}</span>${a.occ ? `<b class="ag-occ">${e(a.occ)}</b>` : ''}</div>
-        <button class="linkbtn" data-ag>編輯</button></div>
-      ${goal ? `<p class="ag-goal">${inl(goal.v)}</p>` : ''}
-      ${others.length ? `<details class="ag-notes"><summary class="tiny muted">提醒自己</summary>${others.map(x => `<p class="tiny">${e(x.k)}：${inl(x.v)}</p>`).join('')}</details>` : ''}
-      <ol class="ag-list">${a.topics.map((x, i) => { const on = st.open === i, done = st.done.includes(i);
-        const bg = x.sub.filter(y => y.k === 'bg');
-        return `<li class="ag-t ${on ? 'on' : ''} ${done ? 'done' : ''}">
-          <div class="ag-h"><input type="checkbox" data-agck="${i}" ${done ? 'checked' : ''} aria-label="談完這一題"><button class="ag-title" data-agop="${i}"><span class="ag-n">${i + 1}</span>${inl(x.t)}</button></div>
-          ${on ? `<div class="ag-b">${x.sub.filter(y => y.k !== 'bg').map(y => y.k === 'ask' ? `<p class="ag-ask">${inl(y.v)}</p>` : `<p class="ag-key">${inl(y.v)}</p>`).join('')}
-            ${bg.length ? `<details class="ag-bg"><summary class="tiny muted">背景</summary><ul>${bg.map(y => `<li>${inl(y.v)}</li>`).join('')}</ul></details>` : ''}</div>` : ''}</li>`; }).join('')}</ol>
-      <div class="row wrap ag-done"><button class="btn white" data-agend>談完了</button><button class="linkbtn" data-agrec>記一筆</button></div></section>`;
+    return `<section class="agenda"><div class="ag-top"><div class="grow"><span class="tiny muted">${a.date ? e(md(a.date)) : '這次要談'}</span>${a.occ ? `<b class="ag-occ">${e(a.occ)}</b>` : ''}
+        ${goal ? `<p class="ag-goal">${inl(goal.v)}</p>` : ''}${others.map(x => `<p class="ag-note"><b>${e(x.k)}</b>${inl(x.v)}</p>`).join('')}</div>
+        <div class="row ag-acts"><button class="linkbtn" data-ag>編輯</button><button class="linkbtn" data-agrec>記一筆</button><button class="btn white" data-agend>談完了</button></div></div>
+      <div class="ag-cards">${a.topics.map((x, i) => `<div class="ag-card"><p class="ag-ct"><span class="ag-n">${i + 1}</span>${inl(x.t)}</p>
+        ${x.sub.map(y => `<p class="ag-${y.k}">${y.k === 'ask' ? '<i>問</i>' : ''}${inl(y.v)}</p>`).join('')}</div>`).join('')}</div></section>`;
   }
 
   // 在「## 紀錄」底下（範本註解之後）插入新的一段，新的放最上面；寫入前先重讀檔案，不蓋掉別處的修改
@@ -374,7 +367,7 @@
       ${isAway(n) || awaySoon(n) ? `<p class="awaynote">${awaySoon(n) ? `${md(p.awayFrom)} 起暫時轉出` : `${md(p.awayFrom)} 起暫時轉出，紀錄都留著`}${p.awayNote ? '・' + e(p.awayNote) : ''}</p>` : ''}
       <div class="row"><div class="grow"><h1 class="serif" style="font-size:32px">${e(n)}</h1></div>
         <button class="linkbtn" data-edit>編輯</button>${wide() ? `<button class="btn white" data-assign>${IC.plus}指派工具</button><button class="btn solid" data-rec>${IC.plus}1-1 紀錄</button>` : ''}</div>
-      ${wide() ? `<div class="pcols"><div>${agendaHTML(n)}${followH}${recsH}</div><div>${growHTML(n)}${toolsH}</div></div>`
+      ${wide() ? `${agendaHTML(n)}<div class="pcols"><div>${followH}${recsH}</div><div>${growHTML(n)}${toolsH}</div></div>`
         : `${agendaHTML(n)}${followH}${growHTML(n)}${toolsH}${recsH}`}`;
   }
 
@@ -405,14 +398,7 @@
     on('[data-rec]', () => recForm(n));
     on('[data-ag]', () => agendaSheet(n));
     on('[data-agrec]', () => recForm(n, parseAgenda(FILES[n])));
-    on('[data-agop]', el => { const st = AGS[n], i = +el.dataset.agop; st.open = st.open === i ? -1 : i; render(); });
-    document.querySelectorAll('[data-agck]').forEach(el => el.addEventListener('change', () => {
-      const st = AGS[n], i = +el.dataset.agck, tot = parseAgenda(FILES[n]).topics.length;
-      st.done = el.checked ? [...st.done, i] : st.done.filter(x => x !== i);
-      if (el.checked) { let k = i + 1; while (k < tot && st.done.includes(k)) k++; st.open = k < tot ? k : -1; }
-      render();
-    }));
-    on('[data-agend]', async () => { delete AGS[n];
+    on('[data-agend]', async () => {
       const m = AG_RE.exec(FILES[n]), old = m ? m[0].trimEnd() + '\n\n' : '';
       await writeAgenda(n, ''); render();
       undoToast('議題已收起', async () => { await writeAgenda(n, old); render(); });
