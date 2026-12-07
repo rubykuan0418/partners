@@ -675,13 +675,28 @@ details.rec{border:1px solid #EFE5D6}
 }
 .agenda{margin-top:12px;background:var(--sky);border-radius:20px 12px 22px 10px;padding:14px 16px}
 .agenda.empty{background:none;border:1px dashed #D6CBB8;display:flex;align-items:center;justify-content:space-between;padding:10px 16px}
-.ag-occ{display:block;font-size:18px;margin-top:2px}
-.ag-list{margin:10px 0 0;padding-left:22px;display:grid;gap:8px}
-.ag-list>li{line-height:1.6}
-.ag-list label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
-.ag-list input{margin-top:5px;accent-color:var(--primary)}
-.ag-list input:checked+span{color:var(--ink2);text-decoration:line-through;text-decoration-color:#B9AE9E}
-.ag-list ul{margin:4px 0 0;padding-left:22px;font-size:14px;color:var(--ink2)}
+.ag-occ{display:block;font-size:18px;margin-top:2px;line-height:1.4}
+.ag-goal{margin:10px 0 0;font-size:15px;line-height:1.6;padding-left:10px;border-left:3px solid var(--primary)}
+.ag-notes{margin-top:8px}
+.ag-notes summary{cursor:pointer}
+.ag-notes p{margin:4px 0 0;color:var(--ink2);line-height:1.6}
+.ag-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:4px}
+.ag-t{border-radius:12px}
+.ag-t.on{background:var(--card);padding:4px 12px 12px}
+.ag-h{display:flex;gap:10px;align-items:center}
+.ag-h input{width:18px;height:18px;accent-color:var(--primary);flex:none}
+.ag-t.on .ag-h input{margin-left:0}
+.ag-title{flex:1;display:flex;gap:10px;align-items:baseline;background:none;border:0;padding:6px 0;text-align:left;cursor:pointer;font-size:15px;line-height:1.5}
+.ag-n{color:var(--ink2);font-size:13px;min-width:1em}
+.ag-t.on .ag-title{font-weight:600;font-size:16px}
+.ag-t.done .ag-title{color:#9A8E84;text-decoration:line-through;text-decoration-color:#C9BFB2}
+.ag-b{padding-left:28px}
+.ag-ask{margin:6px 0 0;font-size:17px;line-height:1.6;color:var(--ink)}
+.ag-key{margin:6px 0 0;font-size:14px;line-height:1.7;color:var(--ink2);padding-left:12px;position:relative}
+.ag-key::before{content:'';position:absolute;left:0;top:.7em;width:5px;height:5px;border-radius:50%;background:#C9BFB2}
+.ag-bg{margin-top:8px}
+.ag-bg summary{cursor:pointer}
+.ag-bg ul{margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.7;color:var(--ink2)}
 .ag-done{margin-top:12px}
 .pcols .sec.mt:first-child{margin-top:0}
 .ag-done{gap:14px;align-items:center}
