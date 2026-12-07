@@ -627,3 +627,22 @@ details.rec[open]>summary::after{content:'▾'}
 .listrow.away{opacity:.72}
 .awaynote{margin:0 0 6px;font-size:14px;color:var(--ink2);background:var(--card);border-radius:12px;padding:8px 12px;display:inline-block}
 details.rec{border:1px solid #EFE5D6}
+/* 職等主軸與評等 */
+.growbox{margin-top:12px;background:var(--card);border:1px solid #EFE5D6;border-radius:18px 12px 20px 10px;padding:14px 16px;display:grid;gap:12px}
+.gb-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+.gb-g{font-size:22px;font-family:var(--serif,inherit)}
+.gb-g.next{color:var(--primary)}
+.gb-arrow{color:var(--ink2)}
+.gb-axis{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:640px){.gb-axis{grid-template-columns:1fr}}
+.gb-axis p{margin:0}
+.gb-theme{font-weight:600;margin:2px 0 6px!important;line-height:1.5}
+.axchip{display:inline-block;font-size:13px;padding:3px 10px;border-radius:999px;background:#F3EEE5;margin:0 6px 6px 0}
+.axchip.new{background:#E3EADD;color:#3E5541;font-weight:600}
+.gb-rate{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ratechip{display:inline-flex;align-items:baseline;gap:4px;padding:4px 10px;border-radius:10px;background:#F3EEE5;font-weight:700}
+.ratechip small{font-weight:400;color:var(--ink2);font-size:12px}
+.ratechip.r-O,.ratechip.r-E{background:#E3EADD}
+.ratechip.r-PS,.ratechip.r-I,.ratechip.r-U{background:#F7EDCF}
+.gb-sep{color:var(--ink2)}
+.rrow{gap:6px;margin-top:6px}
