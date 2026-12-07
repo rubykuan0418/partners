@@ -23,6 +23,9 @@
   mq.addEventListener('change', () => dir && render());
 
   const toast = msg => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); };
+  const undoToast = (msg, undo) => { const t = document.createElement('div'); t.className = 'toast';
+    t.innerHTML = `<span>${e(msg)}</span><button class="linkbtn toast-undo">復原</button>`; document.body.appendChild(t);
+    t.querySelector('button').onclick = () => { t.remove(); undo(); }; setTimeout(() => t.remove(), 6000); };
   const on = (q, fn) => document.querySelectorAll(q).forEach(el => el.addEventListener('click', ev => fn(el, ev)));
   const sheet = html => { close(); const s = document.createElement('div'); s.id = 'sh';
     s.innerHTML = `<button class="scrim" aria-label="關閉"></button><div class="sheet" role="dialog">${html}</div>`;
@@ -164,7 +167,7 @@
     return `<section class="agenda"><div class="row"><div class="grow"><span class="tiny muted">這次要談${a.date ? '・' + e(md(a.date)) : ''}</span>${a.occ ? `<b class="ag-occ">${e(a.occ)}</b>` : ''}</div>
         <button class="linkbtn" data-ag>編輯</button></div>
       <ol class="ag-list">${a.topics.map(x => `<li><label><input type="checkbox"><span>${inl(x.t)}</span></label>${x.sub.length ? `<ul>${x.sub.map(y => `<li>${inl(y)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ol>
-      <button class="btn white ag-done" data-agrec>談完了，寫成紀錄</button></section>`;
+      <div class="row wrap ag-done"><button class="btn white" data-agend>談完了</button><button class="linkbtn" data-agrec>記一筆</button></div></section>`;
   }
 
   // 在「## 紀錄」底下（範本註解之後）插入新的一段，新的放最上面；寫入前先重讀檔案，不蓋掉別處的修改
@@ -374,6 +377,11 @@
     on('[data-rec]', () => recForm(n));
     on('[data-ag]', () => agendaSheet(n));
     on('[data-agrec]', () => recForm(n, parseAgenda(FILES[n])));
+    on('[data-agend]', async () => {
+      const m = AG_RE.exec(FILES[n]), old = m ? m[0].trimEnd() + '\n\n' : '';
+      await writeAgenda(n, ''); render();
+      undoToast('議題已收起', async () => { await writeAgenda(n, old); render(); });
+    });
     on('[data-i]', el => { const it = p.items.find(i => i.id === el.dataset.i); it.result ? go(n, it) : linkSheet(n, it); });
     if (item) {
       const r = item.result;
