@@ -131,29 +131,47 @@
     return `<details class="rec" ${open ? 'open' : ''}><summary><span class="rec-d">${e(d)}</span><b class="rec-t">${e(t.join('｜') || '')}</b></summary><div class="small rec-b">${recBody(r)}</div></details>`; };
 
   /* ---------- 這次要談：1-1／考核前準備的議題（md 的「## 這次要談」，Ruby 或 Claude 都可以更新） ----------
-     格式：- 日期：YYYY-MM-DD｜場合　接著「1. 議題」，細節用縮排「   - 細節」 */
+     格式：
+       - 日期：YYYY-MM-DD HH:MM｜場合
+       - 目標：一句話          （議題前的「- 名稱：內容」都是提醒，目標會放最顯眼）
+       1. 議題
+          - 問：「要問的話」     → 一直看得到
+          - 重點：要掌握的事     → 一直看得到
+          - 背景：例子、數據     → 收起來，需要時再點開
+     畫面一次只打開一個議題，勾掉就自動打開下一個。 */
   const AG_RE = /## 這次要談\n[\s\S]*?(?=\n## |$)/;
+  const AGK = { 問: 'ask', 先問: 'ask', 問她: 'ask', 重點: 'key', 背景: 'bg' };
+  function subOf(l) {
+    const m = /^([^：:「]{1,4})[：:]\s*(.*)$/.exec(l);
+    if (m && AGK[m[1]]) return { k: AGK[m[1]], v: m[2] };
+    return /^「/.test(l) ? { k: 'ask', v: l } : { k: 'key', v: l };
+  }
+  function parseLines(L) {
+    let date = '', occ = ''; const notes = [], topics = [];
+    L.forEach(l => {
+      if (!topics.length && /^-\s/.test(l)) {
+        const h = /^-\s*([^：:]{1,8})[：:]\s*(.*)$/.exec(l.trim());
+        if (h && h[1] === '日期') { const [d, ...o] = h[2].split(/[｜|]/); date = d.trim(); occ = o.join('｜').trim(); return; }
+        if (h) { notes.push({ k: h[1].trim(), v: h[2].trim() }); return; }
+      }
+      if (/^\s*[-*]\s/.test(l) && topics.length) topics[topics.length - 1].sub.push(subOf(l.replace(/^\s*[-*]\s*/, '').trim()));
+      else topics.push({ t: l.replace(/^\s*(\d+[.、)]|[-*])\s*/, '').trim(), sub: [] });
+    });
+    return { date, occ, notes, topics };
+  }
   function parseAgenda(txt) {
     const m = AG_RE.exec(txt || ''); if (!m) return null;
-    const L = m[0].replace(/<!--[\s\S]*?-->/g, '').split('\n').slice(1).filter(l => l.trim());
-    let date = '', occ = ''; const topics = [];
-    L.forEach(l => {
-      const h = /^-\s*日期[：:]\s*([^｜|]*)(?:[｜|](.*))?$/.exec(l.trim());
-      if (h && !topics.length) { date = h[1].trim(); occ = (h[2] || '').trim(); return; }
-      if (/^\s+[-*]\s/.test(l) && topics.length) topics[topics.length - 1].sub.push(l.replace(/^\s+[-*]\s*/, ''));
-      else topics.push({ t: l.replace(/^\s*(\d+[.、)]|[-*])\s*/, ''), sub: [] });
-    });
-    return topics.length || date || occ ? { date, occ, topics } : null;
+    const a = parseLines(m[0].replace(/<!--[\s\S]*?-->/g, '').split('\n').slice(1).filter(l => l.trim()));
+    return a.topics.length || a.occ || a.notes.length ? a : null;
   }
-  const agendaText = a => a ? a.topics.map(x => [x.t, ...x.sub.map(y => '- ' + y)].join('\n')).join('\n') : '';
+  const KNAME = { ask: '問', key: '重點', bg: '背景' };
+  const agendaText = a => a ? [...a.notes.map(x => `- ${x.k}：${x.v}`), ...a.topics.map(x => [x.t, ...x.sub.map(y => `- ${KNAME[y.k]}：${y.v}`)].join('\n'))].join('\n') : '';
   function agendaSec(date, occ, raw) {
-    const topics = []; raw.split('\n').map(l => l.trimEnd()).filter(l => l.trim()).forEach(l => {
-      if (/^\s*[-*]\s/.test(l) && topics.length) topics[topics.length - 1].sub.push(l.replace(/^\s*[-*]\s*/, ''));
-      else topics.push({ t: l.replace(/^\s*(\d+[.、)]|[-*])\s*/, ''), sub: [] });
-    });
-    if (!topics.length && !occ) return '';
-    return `## 這次要談\n<!-- 1-1 或考核前準備的議題；Ruby 或 Claude 更新，談完寫進紀錄後清空 -->\n- 日期：${date || today()}${occ ? '｜' + occ : ''}\n`
-      + topics.map((x, i) => `${i + 1}. ${x.t}${x.sub.map(y => `\n   - ${y}`).join('')}`).join('\n') + '\n\n';
+    const a = parseLines(raw.split('\n').map(l => l.trimEnd()).filter(l => l.trim()));
+    if (!a.topics.length && !a.notes.length && !occ) return '';
+    return `## 這次要談\n<!-- 1-1 或考核前準備的議題；Ruby 或 Claude 更新。議題下用「- 問：」「- 重點：」「- 背景：」，畫面只常駐顯示問和重點 -->\n- 日期：${date || today()}${occ ? '｜' + occ : ''}\n`
+      + a.notes.map(x => `- ${x.k}：${x.v}\n`).join('')
+      + a.topics.map((x, i) => `${i + 1}. ${x.t}${x.sub.map(y => `\n   - ${KNAME[y.k]}：${y.v}`).join('')}`).join('\n') + '\n\n';
   }
   async function writeAgenda(n, sec) {
     const cur = await readText(n + '.md'); if (cur == null) return;
@@ -161,12 +179,22 @@
     if (sec) { const k = t.search(/^## /m); t = k < 0 ? t + '\n' + sec : t.slice(0, k) + sec + t.slice(k); }
     if (t !== cur) { await writeText(n + '.md', t); FILES[n] = t; }
   }
+  const AGS = {}; // 畫面上的勾選與目前打開的議題（只記在這次瀏覽，不寫進檔案）
   function agendaHTML(n) {
     const a = parseAgenda(FILES[n]);
     if (!a) return `<section class="agenda empty"><span class="tiny muted">這次要談</span><button class="linkbtn" data-ag>＋ 準備議題</button></section>`;
-    return `<section class="agenda"><div class="row"><div class="grow"><span class="tiny muted">這次要談${a.date ? '・' + e(md(a.date)) : ''}</span>${a.occ ? `<b class="ag-occ">${e(a.occ)}</b>` : ''}</div>
+    const st = AGS[n] || (AGS[n] = { done: [], open: 0 });
+    const goal = a.notes.find(x => x.k === '目標'), others = a.notes.filter(x => x !== goal);
+    return `<section class="agenda"><div class="row"><div class="grow"><span class="tiny muted">${a.date ? e(md(a.date)) : '這次要談'}</span>${a.occ ? `<b class="ag-occ">${e(a.occ)}</b>` : ''}</div>
         <button class="linkbtn" data-ag>編輯</button></div>
-      <ol class="ag-list">${a.topics.map(x => `<li><label><input type="checkbox"><span>${inl(x.t)}</span></label>${x.sub.length ? `<ul>${x.sub.map(y => `<li>${inl(y)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ol>
+      ${goal ? `<p class="ag-goal">${inl(goal.v)}</p>` : ''}
+      ${others.length ? `<details class="ag-notes"><summary class="tiny muted">提醒自己</summary>${others.map(x => `<p class="tiny">${e(x.k)}：${inl(x.v)}</p>`).join('')}</details>` : ''}
+      <ol class="ag-list">${a.topics.map((x, i) => { const on = st.open === i, done = st.done.includes(i);
+        const bg = x.sub.filter(y => y.k === 'bg');
+        return `<li class="ag-t ${on ? 'on' : ''} ${done ? 'done' : ''}">
+          <div class="ag-h"><input type="checkbox" data-agck="${i}" ${done ? 'checked' : ''} aria-label="談完這一題"><button class="ag-title" data-agop="${i}"><span class="ag-n">${i + 1}</span>${inl(x.t)}</button></div>
+          ${on ? `<div class="ag-b">${x.sub.filter(y => y.k !== 'bg').map(y => y.k === 'ask' ? `<p class="ag-ask">${inl(y.v)}</p>` : `<p class="ag-key">${inl(y.v)}</p>`).join('')}
+            ${bg.length ? `<details class="ag-bg"><summary class="tiny muted">背景</summary><ul>${bg.map(y => `<li>${inl(y.v)}</li>`).join('')}</ul></details>` : ''}</div>` : ''}</li>`; }).join('')}</ol>
       <div class="row wrap ag-done"><button class="btn white" data-agend>談完了</button><button class="linkbtn" data-agrec>記一筆</button></div></section>`;
   }
 
@@ -377,7 +405,14 @@
     on('[data-rec]', () => recForm(n));
     on('[data-ag]', () => agendaSheet(n));
     on('[data-agrec]', () => recForm(n, parseAgenda(FILES[n])));
-    on('[data-agend]', async () => {
+    on('[data-agop]', el => { const st = AGS[n], i = +el.dataset.agop; st.open = st.open === i ? -1 : i; render(); });
+    document.querySelectorAll('[data-agck]').forEach(el => el.addEventListener('change', () => {
+      const st = AGS[n], i = +el.dataset.agck, tot = parseAgenda(FILES[n]).topics.length;
+      st.done = el.checked ? [...st.done, i] : st.done.filter(x => x !== i);
+      if (el.checked) { let k = i + 1; while (k < tot && st.done.includes(k)) k++; st.open = k < tot ? k : -1; }
+      render();
+    }));
+    on('[data-agend]', async () => { delete AGS[n];
       const m = AG_RE.exec(FILES[n]), old = m ? m[0].trimEnd() + '\n\n' : '';
       await writeAgenda(n, ''); render();
       undoToast('議題已收起', async () => { await writeAgenda(n, old); render(); });
@@ -399,9 +434,9 @@
   function agendaSheet(n) {
     const a = parseAgenda(FILES[n]);
     const s = sheet(`<h3>${e(n)}・這次要談</h3>
-      <div class="row"><div style="flex:0 0 170px"><label class="lab" for="agd">日期</label><input class="field" type="date" id="agd" value="${e(a && a.date || today())}"></div>
+      <div class="row"><div style="flex:0 0 170px"><label class="lab" for="agd">日期</label><input class="field" id="agd" value="${e(a && a.date || today())}" placeholder="2026-12-10 14:00"></div>
         <div class="grow"><label class="lab" for="ago">場合</label><input class="field" id="ago" value="${e(a && a.occ || '')}" placeholder="例如 1-1、年終考核"></div></div>
-      <label class="lab mt" for="agt">議題</label><textarea class="field" id="agt" style="min-height:200px" placeholder="一行一個議題\n- 開頭的是上一個議題的細節">${e(agendaText(a))}</textarea>
+      <label class="lab mt" for="agt">議題</label><textarea class="field" id="agt" style="min-height:200px" placeholder="一行一個議題，下面用：\n- 問：要問的話\n- 重點：要掌握的事\n- 背景：例子、數據（平常收起來）">${e(agendaText(a))}</textarea>
       <div class="row mt"><button class="btn solid grow" id="ok">存進 ${e(n)}.md</button>${a ? '<button class="btn white" id="clr">清空</button>' : ''}</div>`);
     s.querySelector('#ok').onclick = async () => { await writeAgenda(n, agendaSec(s.querySelector('#agd').value, s.querySelector('#ago').value.trim(), s.querySelector('#agt').value)); close(); render(); toast('已更新'); };
     const c = s.querySelector('#clr'); if (c) c.onclick = async () => { await writeAgenda(n, ''); close(); render(); };
