@@ -166,6 +166,18 @@
     L31: ['經營事業：市場、決策與組織人才', ['經營外部夥伴關係', '營運決策', '創業家精神', '市場敏銳度', '培育組織人才']],
     L32: ['帶領組織變革', ['經營外部夥伴關係', '營運決策', '創業家精神', '市場敏銳度', '培育組織人才', '變革領導']]
   };
+  // VISTA 2026 新版職能（HR Playbooks › Competency）：職務職能依職務別、領導職能依 L 層級
+  const FN = {
+    '產品管理': ['影響力', '市場洞察', '計劃與組織', '問題分析與解決', '策略思考'],
+    '設計與內容': ['有影響力的溝通', '創新', '衝突管理', '品質導向', '策略思考']
+  };
+  const LD = {
+    1: ['培育人才', '推動團隊執行', '擁抱變革與創新', '提升團隊效能', '善用團隊資源'],
+    2: ['建立成功機制', '打造人才濟濟的團隊', '整合跨功能資源', '領導變革與轉型', '優化功能績效'],
+    3: ['建立組織變革能力', '建立人才梯隊', '創造組織綜效', '設計未來營運模式', '極大化組織影響力']
+  };
+  const parseFn = txt => { const m = /職務別：(產品管理|設計與內容)/.exec(txt || ''); return m ? m[1] : ''; };
+  const ldOf = g => /^L\d/.test(g || '') ? +g[1] : 0;
   const RATINGS = ['O', 'E', 'S', 'PS', 'I', 'U'];
   const nextGrade = g => { const m = /^([A-Z])(\d)(\d)$/.exec(g || ''); if (!m) return null;
     const n = m[3] === '1' ? `${m[1]}${m[2]}2` : `${m[1]}${+m[2] + 1}1`; return GR[n] ? n : null; };
@@ -177,30 +189,43 @@
   const chips = (arr, hi = []) => arr.map(c => `<span class="axchip ${hi.includes(c) ? 'new' : ''}">${e(c)}</span>`).join('');
 
   function growHTML(n) {
-    const g = parseGrade(FILES[n]), rs = parseRatings(FILES[n]).slice().sort((a, b) => a.y.localeCompare(b.y));
-    if (!g && !rs.length) return '';
-    const ng = nextGrade(g), cur = GR[g], nx = ng && GR[ng], rule = ng && promoRule(ng);
+    const g = parseGrade(FILES[n]), fn = parseFn(FILES[n]), rs = parseRatings(FILES[n]).slice().sort((a, b) => a.y.localeCompare(b.y));
+    if (!g && !fn && !rs.length) return '';
+    const ng = nextGrade(g), cur = GR[g], nx = ng && GR[ng], rule = ng && promoRule(ng), lv = ldOf(g);
+    const col = (t, arr, hi) => `<div><p class="tiny muted">${t}</p><div class="row wrap">${chips(arr, hi)}</div></div>`;
     return `<section class="growbox">
-      ${g ? `<div class="gb-head"><span class="tiny muted">職等</span><b class="gb-g">${e(g)}</b>${ng ? `<span class="gb-arrow">→</span><b class="gb-g next">${ng}</b><span class="tiny muted">停年 ${rule.yrs} 年・前一年績效 ${rule.perf}</span>` : ''}</div>` : ''}
-      ${cur ? `<div class="gb-axis"><div><p class="tiny muted">目前主軸</p><p class="gb-theme">${e(cur[0])}</p><div class="row wrap">${chips(cur[1])}</div></div>
-        ${nx ? `<div><p class="tiny muted">下一階核心能力</p><p class="gb-theme">${e(nx[0])}</p><div class="row wrap">${chips(nx[1], nx[1].filter(c => !cur[1].includes(c)))}</div></div>` : ''}</div>` : ''}
+      ${g || fn ? `<div class="gb-head">${g ? `<span class="tiny muted">職等</span><b class="gb-g">${e(g)}</b>${ng ? `<span class="gb-arrow">→</span><b class="gb-g next">${ng}</b><span class="tiny muted">停年 ${rule.yrs} 年・前一年績效 ${rule.perf}</span>` : ''}` : ''}${fn ? `<span class="fnchip">${e(fn)}</span>` : ''}</div>` : ''}
+      ${fn || lv ? `<div class="gb-axis">
+        ${lv ? col(`領導職能・L${lv}`, LD[lv]) : ''}${lv && LD[lv + 1] ? col(`下一層級・L${lv + 1}`, LD[lv + 1], LD[lv + 1]) : ''}
+        ${fn ? col('職務職能', FN[fn]) : ''}</div>` : ''}
+      ${cur ? `<details class="gb-old"><summary class="tiny muted">晉升門檻參考（2024 職級職能表）</summary><div class="gb-axis"><div><p class="tiny muted">目前主軸</p><p class="gb-theme">${e(cur[0])}</p><div class="row wrap">${chips(cur[1])}</div></div>
+        ${nx ? `<div><p class="tiny muted">下一階核心能力</p><p class="gb-theme">${e(nx[0])}</p><div class="row wrap">${chips(nx[1], nx[1].filter(c => !cur[1].includes(c)))}</div></div>` : ''}</div></details>` : ''}
       ${rs.length ? `<div class="gb-rate"><span class="tiny muted">評等</span>${rs.map(x => `<span class="ratechip r-${x.r}" title="${e(x.note)}"><small>${x.y}</small>${x.r}</span>`).join('<span class="gb-sep">›</span>')}</div>` : ''}
     </section>`;
   }
 
   // 在 .md 寫「## 職等」「## 評等」兩段（coach 讀的也是這兩段）
-  function gradeSec(g, d) {
-    if (!g) return '';
-    const cur = GR[g], ng = nextGrade(g), nx = ng && GR[ng], rule = ng && promoRule(ng);
-    return `## 職等\n- 目前職等：${g}（${d}）\n${cur ? `- 目前主軸：${cur[0]}——${cur[1].join('、')}\n` : ''}${nx ? `- 下一職等：${ng}｜前職等最低停年 ${rule.yrs} 年｜前一年度績效 ${rule.perf}\n- 下一階核心能力：${nx[0]}——${nx[1].join('、')}（新增：${nx[1].filter(c => !cur[1].includes(c)).join('、') || '無'}）\n` : ''}- 細節見 \`_公司職等職級與晉升.md\`\n\n`;
+  function gradeSec(g, d, fn) {
+    if (!g && !fn) return '';
+    const cur = GR[g], ng = nextGrade(g), nx = ng && GR[ng], rule = ng && promoRule(ng), lv = ldOf(g);
+    let t = '## 職等\n';
+    if (g) t += `- 目前職等：${g}（${d}）\n`;
+    if (fn) t += `- 職務別：${fn}\n`;
+    if (ng) t += `- 下一職等：${ng}｜前職等最低停年 ${rule.yrs} 年｜前一年度績效 ${rule.perf}\n`;
+    t += '- 【VISTA 2026 新版職能】\n';
+    if (lv) t += `- 領導職能（L${lv}）：${LD[lv].join('、')}\n` + (LD[lv + 1] ? `- 下一層級領導職能（L${lv + 1}）：${LD[lv + 1].join('、')}\n` : '');
+    if (fn) t += `- 職務職能（${fn}）：${FN[fn].join('、')}\n`;
+    if (!lv && !fn) t += '- 職務別未填\n';
+    if (cur) t += `- 【晉升門檻參考：2024 職級職能表】\n- 目前主軸：${cur[0]}——${cur[1].join('、')}\n` + (nx ? `- 下一階核心能力：${nx[0]}——${nx[1].join('、')}（新增：${nx[1].filter(c => !cur[1].includes(c)).join('、') || '無'}）\n` : '');
+    return t + '- 細節見 `_公司職等職級與晉升.md`\n\n';
   }
-  async function writeGrowth(n, g, rs) {
+  async function writeGrowth(n, g, rs, fn) {
     const cur = await readText(n + '.md'); if (cur == null) return;
     const old = /目前職等：[A-Z]\d{2}（([^）]*)）/.exec(cur);
     const d = old && parseGrade(cur) === g ? old[1] : today0() + ' 更新';
     let t = cur.replace(/## 職等\n[\s\S]*?\n\n(?=## )/, '').replace(/## 評等\n[\s\S]*?\n\n(?=## )/, '');
     const rsec = rs.length ? `## 評等\n${rs.slice().sort((a, b) => b.y.localeCompare(a.y)).map(x => `- ${x.y}：${x.r}${x.note ? '（' + x.note + '）' : ''}`).join('\n')}\n\n` : '';
-    const k = t.search(/^## 紀錄/m), add = gradeSec(g, d) + rsec;
+    const k = t.search(/^## 紀錄/m), add = gradeSec(g, d, fn) + rsec;
     t = k < 0 ? t + '\n' + add : t.slice(0, k) + add + t.slice(k);
     if (t !== cur) { await writeText(n + '.md', t); FILES[n] = t; }
   }
@@ -373,6 +398,7 @@
       <p class="tiny muted" style="margin:4px 0 0">稱呼會放在連結裡；不填就只用代號。</p>
       <p class="sec mt">職等與評等</p>
       <label class="lab" for="gd">目前職等</label><select class="field" id="gd"><option value="">未填</option>${Object.keys(GR).map(k => `<option ${k === parseGrade(FILES[n]) ? 'selected' : ''}>${k}</option>`).join('')}</select>
+      <label class="lab" for="fn">職務別</label><select class="field" id="fn"><option value="">未填</option>${Object.keys(FN).map(k => `<option ${k === parseFn(FILES[n]) ? 'selected' : ''}>${k}</option>`).join('')}</select>
       <div id="rts">${parseRatings(FILES[n]).map(x => rateRow(x)).join('')}</div>
       <button class="linkbtn" id="addr">＋ 加一年的評等</button>
       <p class="sec mt">暫時轉出</p>
@@ -384,7 +410,7 @@
     s.querySelector('#addr').onclick = () => s.querySelector('#rts').insertAdjacentHTML('beforeend', rateRow({ y: String(new Date().getFullYear()), r: 'S', note: '' }));
     const readGrowth = () => [...s.querySelectorAll('.rrow')].map(r => { const [y, sel, nt] = r.querySelectorAll('input, select');
       return { y: y.value.trim(), r: sel.value, note: nt.value.trim() }; }).filter(x => /^\d{4}$/.test(x.y));
-    const done = async () => { await saveMeta(); await writeStatus(n); await writeGrowth(n, s.querySelector('#gd').value, readGrowth()); close(); render(); };
+    const done = async () => { await saveMeta(); await writeStatus(n); await writeGrowth(n, s.querySelector('#gd').value, readGrowth(), s.querySelector('#fn').value); close(); render(); };
     s.querySelector('#ok').onclick = async () => {
       p.nick = s.querySelector('#nk').value.trim();
       p.awayFrom = s.querySelector('#af').value || undefined; p.awayNote = p.awayFrom ? s.querySelector('#an').value.trim() : undefined;
