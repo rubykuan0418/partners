@@ -110,10 +110,11 @@
   /* ---------- 讀 md：每段紀錄是「### 日期｜主題」開頭 ---------- */
   function records(txt) {
     const body = (txt || '').replace(/<!--[\s\S]*?-->/g, '');
-    const out = []; let cur = null;
+    const out = []; let cur = null, inRec = false;
     body.split('\n').forEach(l => {
-      if (/^###\s/.test(l)) { cur = { title: l.replace(/^###\s*/, '').trim(), lines: [] }; out.push(cur); }
-      else if (/^#{1,2}\s/.test(l)) cur = null;
+      if (/^##\s/.test(l)) { inRec = /^##\s*紀錄/.test(l); cur = null; }
+      else if (/^#\s/.test(l)) { inRec = false; cur = null; }
+      else if (inRec && /^###\s/.test(l)) { cur = { title: l.replace(/^###\s*/, '').trim(), lines: [] }; out.push(cur); }
       else if (cur && l.trim()) cur.lines.push(l);
     });
     return out;
@@ -125,6 +126,46 @@
   // 每筆紀錄收合成一行（日期＋主題），點開才看內容；預設只打開最新一筆
   const recHTML = (r, open) => { const [d, ...t] = r.title.split('｜');
     return `<details class="rec" ${open ? 'open' : ''}><summary><span class="rec-d">${e(d)}</span><b class="rec-t">${e(t.join('｜') || '')}</b></summary><div class="small rec-b">${recBody(r)}</div></details>`; };
+
+  /* ---------- 這次要談：1-1／考核前準備的議題（md 的「## 這次要談」，Ruby 或 Claude 都可以更新） ----------
+     格式：- 日期：YYYY-MM-DD｜場合　接著「1. 議題」，細節用縮排「   - 細節」 */
+  const AG_RE = /## 這次要談\n[\s\S]*?(?=\n## |$)/;
+  function parseAgenda(txt) {
+    const m = AG_RE.exec(txt || ''); if (!m) return null;
+    const L = m[0].replace(/<!--[\s\S]*?-->/g, '').split('\n').slice(1).filter(l => l.trim());
+    let date = '', occ = ''; const topics = [];
+    L.forEach(l => {
+      const h = /^-\s*日期[：:]\s*([^｜|]*)(?:[｜|](.*))?$/.exec(l.trim());
+      if (h && !topics.length) { date = h[1].trim(); occ = (h[2] || '').trim(); return; }
+      if (/^\s+[-*]\s/.test(l) && topics.length) topics[topics.length - 1].sub.push(l.replace(/^\s+[-*]\s*/, ''));
+      else topics.push({ t: l.replace(/^\s*(\d+[.、)]|[-*])\s*/, ''), sub: [] });
+    });
+    return topics.length || date || occ ? { date, occ, topics } : null;
+  }
+  const agendaText = a => a ? a.topics.map(x => [x.t, ...x.sub.map(y => '- ' + y)].join('\n')).join('\n') : '';
+  function agendaSec(date, occ, raw) {
+    const topics = []; raw.split('\n').map(l => l.trimEnd()).filter(l => l.trim()).forEach(l => {
+      if (/^\s*[-*]\s/.test(l) && topics.length) topics[topics.length - 1].sub.push(l.replace(/^\s*[-*]\s*/, ''));
+      else topics.push({ t: l.replace(/^\s*(\d+[.、)]|[-*])\s*/, ''), sub: [] });
+    });
+    if (!topics.length && !occ) return '';
+    return `## 這次要談\n<!-- 1-1 或考核前準備的議題；Ruby 或 Claude 更新，談完寫進紀錄後清空 -->\n- 日期：${date || today()}${occ ? '｜' + occ : ''}\n`
+      + topics.map((x, i) => `${i + 1}. ${x.t}${x.sub.map(y => `\n   - ${y}`).join('')}`).join('\n') + '\n\n';
+  }
+  async function writeAgenda(n, sec) {
+    const cur = await readText(n + '.md'); if (cur == null) return;
+    let t = cur.replace(/## 這次要談\n[\s\S]*?(?:\n(?=## )|$)/, '');
+    if (sec) { const k = t.search(/^## /m); t = k < 0 ? t + '\n' + sec : t.slice(0, k) + sec + t.slice(k); }
+    if (t !== cur) { await writeText(n + '.md', t); FILES[n] = t; }
+  }
+  function agendaHTML(n) {
+    const a = parseAgenda(FILES[n]);
+    if (!a) return `<section class="agenda empty"><span class="tiny muted">這次要談</span><button class="linkbtn" data-ag>＋ 準備議題</button></section>`;
+    return `<section class="agenda"><div class="row"><div class="grow"><span class="tiny muted">這次要談${a.date ? '・' + e(md(a.date)) : ''}</span>${a.occ ? `<b class="ag-occ">${e(a.occ)}</b>` : ''}</div>
+        <button class="linkbtn" data-ag>編輯</button></div>
+      <ol class="ag-list">${a.topics.map(x => `<li><label><input type="checkbox"><span>${inl(x.t)}</span></label>${x.sub.length ? `<ul>${x.sub.map(y => `<li>${inl(y)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ol>
+      <button class="btn white ag-done" data-agrec>談完了，寫成紀錄</button></section>`;
+  }
 
   // 在「## 紀錄」底下（範本註解之後）插入新的一段，新的放最上面；寫入前先重讀檔案，不蓋掉別處的修改
   async function insertEntry(name, block) {
@@ -254,53 +295,56 @@
     if (sel && !FILES.hasOwnProperty(sel)) { sel = null; item = null; }
     if (sel && item && !item.seen) { item.seen = true; saveMeta(); }
     let main, bottom = '';
-    if (wide()) {
-      const right = !sel ? `<div class="pane-empty"><p class="serif" style="font-size:24px">選一位夥伴</p></div>` : item ? resultHTML(sel, item) : detailHTML(sel);
-      main = `<div class="panes"><aside class="pane-l">${listHTML()}</aside><section class="pane-r">${right}</section></div>`;
-    } else if (sel && item) main = resultHTML(sel, item);
-    else if (sel) { main = detailHTML(sel); bottom = `<button class="btn white grow" data-assign>${IC.plus}指派工具</button><button class="btn solid grow" data-rec>${IC.plus}1-1 紀錄</button>`; }
+    if (sel && item) main = resultHTML(sel, item);
+    else if (sel) { main = detailHTML(sel); if (!wide()) bottom = `<button class="btn white grow" data-assign>${IC.plus}指派工具</button><button class="btn solid grow" data-rec>${IC.plus}1-1 紀錄</button>`; }
     else main = listHTML();
     $app.innerHTML = `<main class="screen ${wide() ? 'wide' : ''}">${main}</main>${bottom ? `<div class="bottom"><div class="bottom-in">${bottom}</div></div>` : ''}`;
     bind();
   }
 
-  function rowHTML(n) {
+  const ROLE = { '產品管理': 'PM', '設計與內容': '設計' };
+  function tileHTML(n) {
     const r = records(FILES[n])[0], p = P(n);
     const sub = isAway(n) ? `${md(p.awayFrom)} 轉出${p.awayNote ? '・' + e(p.awayNote) : ''}` : r ? '上次 ' + e(r.title.split('｜')[0]) : '還沒有紀錄';
-    return `<button class="listrow ${n === sel ? 'cur' : ''} ${isAway(n) ? 'away' : ''}" data-c="${e(n)}"><span class="caseav serif">${e([...n][0])}</span>
-      <span class="grow"><b>${e(n)}</b><br><span class="tiny muted">${sub}</span></span>
-      ${awaySoon(n) ? `<span class="chip white">${md(p.awayFrom).slice(5)} 轉出</span>` : ''}${newOnes(n) ? '<span class="chip bg-sage">新結果</span>' : ''}${IC.next}</button>`;
+    const g = parseGrade(FILES[n]);
+    return `<button class="ptile ${isAway(n) ? 'away' : ''}" data-c="${e(n)}"><span class="caseav serif">${e([...n][0])}</span>
+      <span class="grow"><b>${e(n)}</b>${g ? `<span class="tiny muted">　${g}</span>` : ''}<br><span class="tiny muted">${sub}</span>
+      <span class="row wrap ptags">${parseAgenda(FILES[n]) ? '<span class="chip bg-sky">有議題</span>' : ''}${awaySoon(n) ? `<span class="chip white">${md(p.awayFrom).slice(5)} 轉出</span>` : ''}${newOnes(n) ? '<span class="chip bg-sage">新結果</span>' : ''}</span></span></button>`;
   }
 
   function listHTML() {
+    const act = people().filter(n => !isAway(n)), away = people().filter(isAway);
+    const groups = [...Object.keys(ROLE).map(f => [ROLE[f], act.filter(n => parseFn(FILES[n]) === f)]), ['未分類', act.filter(n => !ROLE[parseFn(FILES[n])])]].filter(([, l]) => l.length);
     return `<div class="row"><div class="grow"><p class="sec" style="margin:0">1-1 ・ 管理頁</p>
         <h1 class="serif" style="font-size:32px">${e(CG.SITE.title)}</h1></div>
         <button class="back" data-reload aria-label="重新讀取資料夾" title="重新讀取資料夾" style="margin:0 2px 0 0">${IC.sync}</button>
         <button class="back" data-set aria-label="設定" style="margin:0">${IC.gear}</button></div>${CG.FLOURISH}
       <div class="row wrap" style="margin-top:12px"><button class="btn white" data-imp>貼上結果連結</button><button class="btn white" data-add>${IC.plus}新增夥伴</button></div>
-      <div class="mt">${people().filter(n => !isAway(n)).map(rowHTML).join('') || '<div class="card center" style="padding:30px">資料夾裡還沒有夥伴的 .md 檔</div>'}</div>
-      ${people().some(isAway) ? `<button class="grouphd" data-away aria-expanded="${showAway}">${showAway ? '▾' : '▸'} 暫時轉出（${people().filter(isAway).length}）</button>
-        ${showAway ? `<div class="awaylist">${people().filter(isAway).map(rowHTML).join('')}</div>` : ''}` : ''}
+      ${groups.map(([lab, l]) => `<p class="sec rolehd">${lab}<span class="tiny">　${l.length}</span></p><div class="ptiles">${l.map(tileHTML).join('')}</div>`).join('')
+        || '<div class="card center mt" style="padding:30px">資料夾裡還沒有夥伴的 .md 檔</div>'}
+      ${away.length ? `<button class="grouphd" data-away aria-expanded="${showAway}">${showAway ? '▾' : '▸'} 暫時轉出（${away.length}）</button>
+        ${showAway ? `<div class="ptiles">${away.map(tileHTML).join('')}</div>` : ''}` : ''}
       <p class="center tiny muted mt">${IC.folder} ${e(dir.name)}</p>`;
   }
 
   function detailHTML(n) {
     const p = P(n), recs = records(FILES[n]), f = lastFollow(FILES[n]);
     const items = p.items.slice().sort((a, b) => b.at - a.at);
-    return `${wide() ? '' : `<button class="back" data-home>${IC.back}${e(CG.SITE.title)}</button>`}
-      ${isAway(n) || awaySoon(n) ? `<p class="awaynote">${awaySoon(n) ? `${md(p.awayFrom)} 起暫時轉出` : `${md(p.awayFrom)} 起暫時轉出，紀錄都留著`}${p.awayNote ? '・' + e(p.awayNote) : ''}</p>` : ''}
-      <div class="row"><div class="grow"><h1 class="serif" style="font-size:32px">${e(n)}</h1></div>
-        <button class="linkbtn" data-edit>編輯</button>${wide() ? `<button class="btn white" data-assign>${IC.plus}指派工具</button><button class="btn solid" data-rec>${IC.plus}1-1 紀錄</button>` : ''}</div>
-      ${growHTML(n)}
-      ${f ? `<div class="followbox"><span class="tiny muted">下次追蹤・${e(f.date)}</span><p>${e(f.v)}</p></div>` : ''}
-      ${items.length ? `<p class="sec mt">工具</p><div class="itemgrid">${items.map(it => { const T = CG.TOOLS[it.t]; return `
-        <button class="listrow" data-i="${e(it.id)}"><i class="dot bg-${T.color}"></i>
-          <span class="grow"><b>${T.name}</b><br><span class="tiny muted">${it.result ? '完成 ' + CG.fmtDate(it.result.at) : '指派 ' + CG.fmtDate(it.at)}</span></span>
-          <span class="chip ${it.result ? (it.seen ? 'bg-sage' : 'bg-butter') : 'white'}">${it.result ? (it.seen ? '已完成' : '新結果') : '等待中'}</span></button>`; }).join('')}</div>` : ''}
-      <p class="sec mt">1-1 紀錄${recs.length ? `<span class="tiny muted">　${recs.length} 筆</span>` : ''}</p>
+    const recsH = `<p class="sec mt">1-1 紀錄${recs.length ? `<span class="tiny muted">　${recs.length} 筆</span>` : ''}</p>
       ${recs.length ? recs.map((r, i) => { const y = r.title.slice(0, 4), py = i ? recs[i - 1].title.slice(0, 4) : '';
           return `${/^\d{4}$/.test(y) && y !== py && i ? `<p class="yearhd">${y}</p>` : ''}${recHTML(r, i === 0)}`; }).join('')
         : '<div class="card center" style="padding:26px">還沒有紀錄</div>'}`;
+    const toolsH = items.length ? `<p class="sec mt">工具</p><div class="itemgrid">${items.map(it => { const T = CG.TOOLS[it.t]; return `
+        <button class="listrow" data-i="${e(it.id)}"><i class="dot bg-${T.color}"></i>
+          <span class="grow"><b>${T.name}</b><br><span class="tiny muted">${it.result ? '完成 ' + CG.fmtDate(it.result.at) : '指派 ' + CG.fmtDate(it.at)}</span></span>
+          <span class="chip ${it.result ? (it.seen ? 'bg-sage' : 'bg-butter') : 'white'}">${it.result ? (it.seen ? '已完成' : '新結果') : '等待中'}</span></button>`; }).join('')}</div>` : '';
+    const followH = f ? `<div class="followbox"><span class="tiny muted">上次約好要追蹤・${e(f.date)}</span><p>${e(f.v)}</p></div>` : '';
+    return `<button class="back" data-home>${IC.back}${e(CG.SITE.title)}</button>
+      ${isAway(n) || awaySoon(n) ? `<p class="awaynote">${awaySoon(n) ? `${md(p.awayFrom)} 起暫時轉出` : `${md(p.awayFrom)} 起暫時轉出，紀錄都留著`}${p.awayNote ? '・' + e(p.awayNote) : ''}</p>` : ''}
+      <div class="row"><div class="grow"><h1 class="serif" style="font-size:32px">${e(n)}</h1></div>
+        <button class="linkbtn" data-edit>編輯</button>${wide() ? `<button class="btn white" data-assign>${IC.plus}指派工具</button><button class="btn solid" data-rec>${IC.plus}1-1 紀錄</button>` : ''}</div>
+      ${wide() ? `<div class="pcols"><div>${agendaHTML(n)}${followH}${recsH}</div><div>${growHTML(n)}${toolsH}</div></div>`
+        : `${agendaHTML(n)}${followH}${growHTML(n)}${toolsH}${recsH}`}`;
   }
 
   function resultHTML(n, it) {
@@ -328,6 +372,8 @@
     on('[data-edit]', () => edit(n));
     on('[data-assign]', () => assign(n));
     on('[data-rec]', () => recForm(n));
+    on('[data-ag]', () => agendaSheet(n));
+    on('[data-agrec]', () => recForm(n, parseAgenda(FILES[n])));
     on('[data-i]', el => { const it = p.items.find(i => i.id === el.dataset.i); it.result ? go(n, it) : linkSheet(n, it); });
     if (item) {
       const r = item.result;
@@ -342,18 +388,30 @@
   }
 
   /* ---------- 1-1 紀錄（寫進 <名字>.md） ---------- */
-  function recForm(n) {
+  function agendaSheet(n) {
+    const a = parseAgenda(FILES[n]);
+    const s = sheet(`<h3>${e(n)}・這次要談</h3>
+      <div class="row"><div style="flex:0 0 170px"><label class="lab" for="agd">日期</label><input class="field" type="date" id="agd" value="${e(a && a.date || today())}"></div>
+        <div class="grow"><label class="lab" for="ago">場合</label><input class="field" id="ago" value="${e(a && a.occ || '')}" placeholder="例如 1-1、年終考核"></div></div>
+      <label class="lab mt" for="agt">議題</label><textarea class="field" id="agt" style="min-height:200px" placeholder="一行一個議題\n- 開頭的是上一個議題的細節">${e(agendaText(a))}</textarea>
+      <div class="row mt"><button class="btn solid grow" id="ok">存進 ${e(n)}.md</button>${a ? '<button class="btn white" id="clr">清空</button>' : ''}</div>`);
+    s.querySelector('#ok').onclick = async () => { await writeAgenda(n, agendaSec(s.querySelector('#agd').value, s.querySelector('#ago').value.trim(), s.querySelector('#agt').value)); close(); render(); toast('已更新'); };
+    const c = s.querySelector('#clr'); if (c) c.onclick = async () => { await writeAgenda(n, ''); close(); render(); };
+  }
+
+  function recForm(n, ag) {
     const f = lastFollow(FILES[n]);
     const s = sheet(`<h3>${e(n)}・新的 1-1 紀錄</h3>
       ${f ? `<p class="tiny muted" style="margin:0 0 8px">上次的下次追蹤：${e(f.v)}</p>` : ''}
       <div class="row"><div style="flex:0 0 170px"><label class="lab" for="rd">日期</label><input class="field" type="date" id="rd" value="${today()}"></div>
-        <div class="grow"><label class="lab" for="rt">主題</label><input class="field" id="rt" placeholder="例如 工作量、職涯方向"></div></div>
-      <label class="lab mt" for="rf">焦點</label><textarea class="field" id="rf" style="min-height:60px"></textarea>
+        <div class="grow"><label class="lab" for="rt">主題</label><input class="field" id="rt" placeholder="例如 工作量、職涯方向" value="${e(ag && ag.occ || '')}"></div></div>
+      <label class="lab mt" for="rf">焦點</label><textarea class="field" id="rf" style="min-height:60px">${e(ag ? ag.topics.map(x => x.t).join('；') : '')}</textarea>
       <label class="lab mt" for="rs">對方說</label><textarea class="field" id="rs" style="min-height:90px" placeholder="對方自己說的話、可觀察的狀況"></textarea>
       <label class="lab mt" for="rc">共識／約定</label><textarea class="field" id="rc" style="min-height:60px"></textarea>
       <label class="lab mt" for="ra">對方承諾的行動與期限</label><textarea class="field" id="ra" style="min-height:60px"></textarea>
       <label class="lab mt" for="rn">下次追蹤</label><textarea class="field" id="rn" style="min-height:50px"></textarea>
       <p class="tiny muted mt">只寫可觀察的行為、對方說的話和雙方的約定。</p>
+      ${ag ? '<label class="row tiny mt"><input type="checkbox" id="agclr" checked>存好後清空「這次要談」</label>' : ''}
       <button class="btn solid block mt" id="ok">存進 ${e(n)}.md</button>`);
     s.querySelector('#ok').onclick = async ev => {
       const v = id => s.querySelector('#' + id).value.trim().replace(/\n+/g, ' ');
@@ -361,7 +419,8 @@
       const rows = [['焦點', v('rf')], ['對方說', v('rs')], ['共識', v('rc')], ['對方承諾的行動與期限', v('ra')], ['下次追蹤', v('rn')]].filter(([, x]) => x);
       if (!rows.length) return toast('還沒有寫任何內容');
       ev.currentTarget.disabled = true;
-      try { await insertEntry(n, [`### ${d}${t ? '｜' + t : ''}`, ...rows.map(([k, x]) => `- ${k}：${x}`)].join('\n')); close(); render(); toast(`已存進 ${n}.md`); }
+      try { await insertEntry(n, [`### ${d}${t ? '｜' + t : ''}`, ...rows.map(([k, x]) => `- ${k}：${x}`)].join('\n'));
+        const ac = s.querySelector('#agclr'); if (ac && ac.checked) await writeAgenda(n, ''); close(); render(); toast(`已存進 ${n}.md`); }
       catch (x) { ev.currentTarget.disabled = false; toast('沒有存成功：' + (x.message || x.name)); }
     };
   }
