@@ -88,13 +88,28 @@
       let h = pick ? null : await getSaved();
       if (!h) { h = await window.showDirectoryPicker({ id: 'rp-1on1', mode: 'readwrite' }); await setSaved(h); }
       if ((await h.requestPermission({ mode: 'readwrite' })) !== 'granted') return toast('需要允許讀寫資料夾才能使用');
-      dir = h; await loadAll(); render();
+      dir = h; await ready();
     } catch (x) { if (x.name !== 'AbortError') toast('沒有連上資料夾：' + (x.message || x.name)); }
   }
+  // 從同仁的結果連結點「存進 1-1 資料夾」過來時，網址帶 #r=…：連上資料夾後自動匯入，打開那位夥伴
+  async function ready() {
+    await loadAll();
+    const m = /[#&?]r=([A-Za-z0-9_~-]+)/.exec(location.hash);
+    if (m) {
+      history.replaceState(null, '', location.pathname + location.search);
+      const r = await CG.unpack(m[1]), res = r ? await addResult(r) : 'bad';
+      if (res === 'new') await saveMeta();
+      const n = r && Object.keys(M.people).find(k => M.people[k].items.some(i => i.id === r.id));
+      if (n) go(n); else render();
+      return toast(res === 'new' ? '已存進 1-1 資料夾' : res === 'same' ? '這份結果已經存過了' : '這個連結不是從這頁指派的，沒有匯入');
+    }
+    render();
+  }
   async function boot() {
+    try { localStorage.setItem('rp-team-admin-device', '1'); } catch (x) {}
     if (!window.showDirectoryPicker) return gate('nosupport');
     const h = await getSaved();
-    if (h && (await h.queryPermission({ mode: 'readwrite' })) === 'granted') { dir = h; await loadAll(); return render(); }
+    if (h && (await h.queryPermission({ mode: 'readwrite' })) === 'granted') { dir = h; return ready(); }
     gate(h ? 'again' : 'first', h && h.name);
   }
   function gate(kind, name) {
