@@ -446,8 +446,11 @@
   /* 結果連結（唯讀） */
   function showShared(r) {
     S = { cs: { id: r.id, t: r.t, n: r.n, by: r.by }, result: r };
+    // 只有用過管理頁的這台電腦（Ruby）會看到「存進 1-1 資料夾」
+    let mine = false; try { mine = localStorage.getItem('rp-team-admin-device') === '1'; } catch (x) {}
+    const toAdmin = 'admin/' + location.hash;
     view(`<p class="sec">${e(CG.SITE.title)}</p><div class="sharedwrap"><div class="frame" id="work">${CG.renderResult(r)}</div></div>`,
-      `<button class="btn white grow" id="sv">${IC.save}存下來</button>`);
+      `${mine ? `<a class="btn solid grow" href="${e(toAdmin)}">存進 1-1 資料夾</a>` : ''}<button class="btn white grow" id="sv">${IC.save}存下來</button>`);
     document.getElementById('sv').onclick = () => saveSheet(r);
   }
 
